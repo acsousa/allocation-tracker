@@ -20,7 +20,7 @@ const shim = `
   RETIRE_DATA, defaultRetirementSettings, retireCorr, blendMuSigma, retireBracketTax, retireBracketMarginal,
   ltcgStackTax, rmdStartAge, rmdDivisor, rmdAmount, mulberry32, gaussFrom, drawReturnFrom, ssFactor,
   estimatePIAmonthly, taxableSocialSecurity, doWithdraw, decumulateYear, runProjection, switchPointVerdict, conversionFillTop,
-  collegeCostSchedule, applyCollegeSetting, defaultCollegeSettings, collegeGroupMuSigma, runCollegeProjection, fmtCompactMoney, allocTableHTML,
+  collegeCostEntry, collegeHistory, collegeCostSchedule, applyCollegeSetting, defaultCollegeSettings, collegeGroupMuSigma, runCollegeProjection, fmtCompactMoney, allocTableHTML,
   retirePlanThroughAge, applyRetireSetting, estimateAnnualSavingsGap, projectionWorkerSource,
   retireModel, retireCacheIsCurrent,
 });`;
@@ -601,6 +601,28 @@ near('lognormal median matches deterministic 5%', A.drawReturnFrom(() => ++zeroN
   near('invalid year leaves confirmed estimate intact',A.buildCollegeConfig('kid').estimateYear,2044,0);
   const saved=A.migrate(JSON.parse(JSON.stringify(A.portfolio)));
   near('estimate year survives save/load',saved.collegeSettings.byChild.kid.costEstimateYear,2044,0);
+})();
+
+(() => {
+  const p=A.migrate({meta:{schemaVersion:9},children:[{id:'kid',label:'Child',birthYear:2026}],collegeSettings:{byChild:{kid:{costEstimateAmount:120000,costEstimateYear:2044,costGrowthPct:4}}}});
+  A.portfolio=p;
+  const before=A.buildCollegeConfig('kid');
+  const entry=A.collegeCostEntry(before,'college');
+  near('enrollment input uses nominal college bill',entry.value,120000,.00001);
+  near('today input reverses college-cost growth, not CPI',A.collegeCostEntry(before,'today').value,120000/Math.pow(1.04,2044-new Date().getFullYear()),.00001);
+  A.applyCollegeSetting('cl-cost-basis',{child:'kid'},{value:'college'});
+  ok('cost basis toggle preserves model schedule',JSON.stringify(A.buildCollegeConfig('kid').bills)===JSON.stringify(before.bills));
+  A.applyCollegeSetting('cl-cost',{child:'kid'},{value:'125000'});
+  near('editing enrollment cost anchors enrollment year',A.buildCollegeConfig('kid').bills[0].nominal,125000,.00001);
+  p.accounts=[{id:'old',category:'529',childId:'kid',status:'archived'},{id:'new',category:'Non-Retirement'}];
+  p.holdings=[{id:'h',accountId:'new',status:'archived'}];
+  p.snapshots=[{date:'2024-06-01',values:[{holdingId:'h',marketValue:5000}],holdingDetails:{h:{id:'h',accountId:'old',status:'active'}}},{date:'2025-06-01',values:[]}];
+  const cfg=A.buildCollegeConfig('kid');
+  const nominal=A.collegeHistory('kid',cfg,true),real=A.collegeHistory('kid',cfg,false);
+  near('recorded history preserves archived holdings and old account assignment',nominal[0].recordedValue,5000,0);
+  near('nominal historic balance is exact recorded number',nominal[0].value,5000,0);
+  ok('missing child holdings do not fabricate zero history',nominal.length===1);
+  ok('today view adjusts historical buying power without changing recorded data',real[0].value>5000 && real[0].recordedValue===5000);
 })();
 
 console.log(`\n${pass} passed, ${fail} failed`);

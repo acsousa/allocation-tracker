@@ -408,7 +408,9 @@ requests or live market-data dependency.
 
 ## College cost assumptions
 
-College planning accepts an annual cost amount and its estimate year. For example,
+College planning keeps four main inputs and defaults to the annual cost today. A
+small Cost today / At enrollment toggle converts the same estimate and shows the
+equivalent amount underneath. The estimate year is stored automatically. For example,
 $58,600 in 2024 and its equivalent projected amount in 2042 produce the same bills
 when the annual cost-growth assumption is identical. The default college-cost
 increase is **4% per year**, including general inflation, based on the historical
@@ -419,8 +421,8 @@ planning simplification, not a prediction.
 The engine grows each nominal bill from the estimate year, including increases
 during college, then converts it once to real dollars using general inflation.
 The cost-year anchor is saved in schema 9. Older files retain their original
-constant-real-cost behavior and display a review notice until the user confirms
-the estimate year. Existing portfolio files are never edited automatically.
+constant-real-cost behavior and display a review notice until the user edits
+the cost or cost-growth assumption. Existing portfolio files are never edited automatically.
 
 College results default to future dollars, separately from the retirement display.
 The display toggle does not change inputs or funding confidence. The report lists
@@ -428,3 +430,11 @@ nominal bills by calendar year and explicitly labels its real-dollar chart.
 Contributions may stay fixed, grow with general inflation, or grow at a custom
 rate, and may optionally continue during college. Deposits occur at future year-end
 before that year's bill; no extra deposit is assumed at the current starting point.
+
+College settings (collapsed by default) contains cost growth, its source, and
+contribution assumptions. The yearly bill table is inside How to read this plan.
+Historical 529 points use each check-in's recorded holding/account mapping,
+including subsequently archived holdings. Missing child records are not plotted
+as zero. Teal history is separate from the simulated range: future-dollar display
+preserves recorded amounts, while today's-dollar display adjusts past purchasing
+power with general inflation. Tooltip values always identify the recorded amount.

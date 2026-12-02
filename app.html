@@ -779,7 +779,12 @@
   .table-scroll:has(> .retire-assumptions-table) { overflow:visible; }
   .table-scroll .retire-assumptions-table { min-width:0;width:100%; }
   .retire-assumptions-table .input { width:72px !important;max-width:100%;margin-left:auto; }
-  .college-kpis { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;margin:14px 0 18px;background:var(--color-divider);border:1px solid var(--color-divider);border-radius:var(--radius-md);overflow:hidden; }
+  .college-kpis { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;margin:14px 0 18px;background:var(--color-divider);border:1px solid var(--color-divider);border-radius:var(--radius-md);overflow:hidden; }
+  .college-plan-card .projection-how > label, .college-plan-card .projection-how > .field { display:block;margin:10px 12px; }
+  .college-plan-card .projection-how select.input { border:1px solid var(--color-divider);box-sizing:border-box;width:100%; }
+  .college-cost-toggle { display:flex;gap:4px;flex-wrap:wrap;margin:4px 0 8px; }
+  .college-cost-toggle .btn { font-size:11px;padding:4px 8px;min-height:28px; }
+  .college-cost-equivalent { font-size:12px;line-height:1.5; }
   .college-kpi { padding:16px;background:var(--color-panel); }
   .college-kpi strong { display:block;margin-top:5px;font:700 24px/1.1 var(--font-heading); }
   .college-plan-card { border-top-color:var(--color-teal); }
@@ -859,6 +864,7 @@
     .outlook-unitbar { align-items:flex-start; }
     .outlook-unitbar .text-muted { flex-basis:100% !important;min-width:0 !important; }
     .college-kpis { grid-template-columns:1fr 1fr; }
+    .college-kpis .college-kpi:last-child { grid-column:1/-1; }
     .landing .landing-hero { padding:42px 18px 62px !important; }
     .landing .landing-hero h1 { font-size:46px !important; }
     .landing .landing-hero-meta { gap:8px 16px; }
@@ -1762,6 +1768,18 @@ function collegeStartBalance(childId, snap) {
   return sum;
 }
 // Current 529 allocation weights (detail classes) for a child, else null.
+function collegeHistory(childId,cfg,future) {
+  const now=Date.parse(todayISO()+'T00:00:00Z'),yearMs=365.2425*86400000;
+  return sortedSnapshots().flatMap(snap=>{
+    const time=Date.parse(snap.date+'T00:00:00Z');
+    if(time>now)return [];
+    const holdings=holdingsForSnapshot(snap,'all').filter(h=>{const a=accountById(h.accountId);return a?.category==='529'&&a.childId===childId;});
+    if(!holdings.length)return [];
+    const idx=valueIndex(snap),recordedValue=holdings.reduce((sum,h)=>sum+(Number(idx[h.id]?.marketValue)||0),0);
+    const elapsed=(now-time)/yearMs;
+    return [{age:cfg.currentAge-elapsed,date:snap.date,recordedValue,value:future?recordedValue:recordedValue*Math.pow(1+cfg.inflationPct/100,elapsed)}];
+  });
+}
 function collegeCurrentWeights(childId, snap) {
   snap = snap || latestSnapshot(); if (!snap) return null;
   const acctIds = new Set(child529Accounts(childId).map(a => a.id));
@@ -1906,6 +1924,11 @@ function collegeCostSchedule({amount,estimateYear,growthPct,inflationPct,current
     costByAge[age]=real; bills.push({age,year,nominal,real});
   }
   return {costByAge,bills};
+}
+function collegeCostEntry(cfg,basis) {
+  const enrollmentYear=cfg.currentYear+cfg.startAge-cfg.currentAge;
+  const atYear=year=>cfg.annualCost*Math.pow(1+cfg.costGrowthPct/100,year-cfg.estimateYear);
+  return {enrollmentYear,today:atYear(cfg.currentYear),enrollment:atYear(enrollmentYear),value:atYear(basis==='college'?enrollmentYear:cfg.currentYear)};
 }
 function buildCollegeConfig(childId, overrides) {
   const cs=portfolio.collegeSettings||defaultCollegeSettings(),child=childById(childId),oc=cs.byChild?.[childId]||{};
@@ -2172,6 +2195,7 @@ function validatePortfolio(data) {
       if(value.costEstimateYear!=null)integer(value.costEstimateYear,'college estimate year',1900,2200);
       if(value.costGrowthPct!=null)ranged(value.costGrowthPct,'college cost increase',0,20);
       if(value.contributionGrowthPct!=null)ranged(value.contributionGrowthPct,'college contribution increase',0,20);
+      if(value.costInputBasis!=null)member(value.costInputBasis,'college cost basis',['today','college']);
       if(value.contributionMode!=null)member(value.contributionMode,'college contribution mode',['fixed','inflation','custom']);
       if(value.continueContributions!=null && typeof value.continueContributions!=='boolean')fail('college contributions','must be a boolean');
 
@@ -6196,7 +6220,7 @@ function reportCollegeSection(snap, childId = null) {
     const from=Math.max(cfg.currentAge,cfg.startAge-1);
     return `<section class="rep-section rep-analysis"><div class="kicker">College projection</div><h3>${esc(child.label)}’s college outlook</h3><p class="rep-sub">Projection basis: latest check-in ${formatCheckinDate(latestSnapshot().date)}, current inputs. Chart in today’s dollars · ${cfg.paths.toLocaleString()} paths · contributions ${cfg.continueContributions?'continue during college':'stop at college age'}.</p>
     <div class="rep-summary"><div><span>529 today</span><strong>${fmtMoney(collegeStartBalance(child.id))}</strong></div><div><span>Annual contribution</span><strong>${fmtMoney(cfg.annualContrib)}/yr</strong></div><div><span>Funding confidence</span><strong>${base.remainingYears?withdrawalConfidenceLevel(base.fullSuccess)+' ('+fmtPct(base.fullSuccess*100,0)+')':'Not applicable'}</strong></div></div>
-    <div class="rep-projection-chart">${fanChartSVG(base.bands,{age:from,label:'Plan peak',showAge:false},'report-college-'+child.id,{static:true,compact:true,tickEvery:2,shadeFrom:from,shadeTo:cfg.startAge+cfg.years-1,shadeLabel:'drawdown years'})}</div>
+    <div class="rep-projection-chart">${fanChartSVG(base.bands,{age:from,label:'Plan peak',showAge:false},'report-college-'+child.id,{history:collegeHistory(child.id,cfg,false),static:true,compact:true,tickEvery:2,shadeFrom:from,shadeTo:cfg.startAge+cfg.years-1,shadeLabel:'drawdown years'})}</div>
     <table class="table"><thead><tr><th>College year</th><th>Bill in that year’s dollars</th></tr></thead><tbody>${cfg.bills.filter(b=>b.age>=cfg.currentAge).map(b=>`<tr><td>${b.year}</td><td>${fmtMoney(b.nominal)}</td></tr>`).join('')}</tbody></table><p class="rep-note">${fmtMoney(cfg.bills.filter(b=>b.age>=cfg.currentAge).reduce((sum,b)=>sum+b.nominal,0))} total projected bills in future dollars. Estimate: ${fmtMoney(cfg.annualCost)} in ${cfg.estimateYear}; annual college-cost increase ${cfg.costGrowthPct}%. Confidence covers every remaining bill; chart balances during college are after tuition. Estimated outcomes, not guarantees.</p></section>`;
   }).join('');
 }
@@ -6461,8 +6485,9 @@ function fanChartSVG(bands, marker, id, opts) {
   id = id || 'fan'; opts = opts || {};
   const isStatic = !!opts.static;
   const W = 720, H = opts.compact ? 160 : 280, padL = 60, padB = 30, padT = 22, plotW = W - padL - 14, plotH = H - padB - padT;
-  const a0 = bands[0].age, a1 = bands[bands.length - 1].age;
-  const maxV = Math.max(1, ...bands.map(b => b.p90));
+  const history=opts.history||[];
+  const a0 = Math.min(bands[0].age,...history.map(h=>h.age)), a1 = bands[bands.length - 1].age;
+  const maxV = Math.max(1, ...bands.map(b => b.p90),...history.map(h=>h.value));
   const x = age => padL + (a1 === a0 ? plotW / 2 : (age - a0) / (a1 - a0) * plotW);
   const y = v => padT + plotH - (Math.max(0, v) / maxV) * plotH;
   const poly = (lo, hi) => bands.map(b => `${x(b.age).toFixed(1)},${y(b[hi]).toFixed(1)}`)
@@ -6480,7 +6505,7 @@ function fanChartSVG(bands, marker, id, opts) {
   }
   // x-axis: a tick every `tickEvery` years (default 5; denser for short spans like college)
   const tickEvery = opts.tickEvery || 5;
-  const ageTicks = bands.filter(b => b.age % tickEvery === 0 || b.age === a1 || b.age === a0).map(b =>
+  const ageTicks = bands.filter(b => b.age % tickEvery === 0 || b.age === a1 || b.age === bands[0].age).map(b =>
     `<line x1="${x(b.age).toFixed(1)}" y1="${padT + plotH}" x2="${x(b.age).toFixed(1)}" y2="${padT + plotH + 4}" stroke="var(--color-text)" opacity="0.35"></line>
      <text x="${x(b.age).toFixed(1)}" y="${H - 9}" text-anchor="middle" style="font-size:10px;fill:var(--color-text);opacity:0.7;">${b.age+(opts.yearOffset||0)}</text>`).join('');
   // Keep the fixed milestone visible while exploring, fading it only when the
@@ -6498,13 +6523,13 @@ function fanChartSVG(bands, marker, id, opts) {
       </g>`;
   }
   // hover hit columns + cursor + per-age lookup state (interactive mode only)
-  const byAge = {}; bands.forEach(b => byAge[b.age] = b);
+  const byAge = {}; bands.forEach(b => byAge[b.age] = b); history.forEach(h=>{if(h.age<bands[0].age)byAge[h.age]={...h,p50:h.value,history:true};});
   let hits = '', cursor = '', readout = '';
   if (!isStatic) {
-    FAN_STATE[id] = { byAge, maxV, padT, plotH, markerX, markerFadeDistance: 44, yearOffset:opts.yearOffset||0 };
+    FAN_STATE[id] = { byAge, maxV, padT, plotH, markerX, markerFadeDistance: 44, yearOffset:opts.yearOffset||0, historyByDate:Object.fromEntries(history.map(h=>[h.date,{...h,p50:h.value,history:true}])) };
     hits = bands.map((b, i) => {
       const cx = x(b.age);
-      const left = i === 0 ? padL : (x(bands[i - 1].age) + cx) / 2;
+      const left = i === 0 ? (history.length?x(b.age):padL) : (x(bands[i - 1].age) + cx) / 2;
       const right = i === bands.length - 1 ? padL + plotW : (cx + x(bands[i + 1].age)) / 2;
       return `<rect class="fanhit" role="button" tabindex="0" aria-label="Show projected balances ${opts.yearOffset?'in '+(b.age+opts.yearOffset):'at age '+b.age}" data-fanid="${id}" data-age="${b.age}" data-cx="${cx.toFixed(1)}" x="${left.toFixed(1)}" y="${padT}" width="${(right - left).toFixed(1)}" height="${plotH}" fill="transparent"></rect>`;
     }).join('');
@@ -6513,6 +6538,7 @@ function fanChartSVG(bands, marker, id, opts) {
       <text id="${id}-cval" text-anchor="middle" style="font-size:12px;font-weight:700;fill:var(--color-accent-900);paint-order:stroke;stroke:var(--color-panel);stroke-width:3.5px;display:none;"></text>`;
     readout = `<div class="fan-readout" id="${id}-readout" aria-live="polite" style="min-height:18px;font-size:12px;margin-bottom:4px;color:var(--color-text);">Hover, tap, or focus an age to see the projected balance.</div>`;
   }
+  const historySVG=history.length?`<polyline points="${history.map(h=>`${x(h.age).toFixed(1)},${y(h.value).toFixed(1)}`).join(' ')}" fill="none" stroke="var(--color-teal)" stroke-width="2.5"></polyline>${history.map(h=>`<circle class="${isStatic?'':'fanhit'}" ${isStatic?'':'tabindex="0" role="button"'} aria-label="Recorded ${esc(h.date)}: ${esc(fmtMoney(h.recordedValue))}" data-fanid="${id}" data-age="${h.age}" data-history-date="${h.date}" data-cx="${x(h.age).toFixed(1)}" cx="${x(h.age).toFixed(1)}" cy="${y(h.value).toFixed(1)}" r="4" fill="var(--color-teal)" stroke="var(--color-panel)" stroke-width="1"><title>${esc(formatCheckinDate(h.date))}: ${esc(fmtMoney(h.recordedValue))} recorded</title></circle>`).join('')}<line x1="${x(bands[0].age)}" x2="${x(bands[0].age)}" y1="${padT}" y2="${padT+plotH}" stroke="var(--color-teal)" stroke-dasharray="3 3" opacity=".6"></line>`:'';
   const showData = !isStatic && opts.showData !== false;
   const dataRows = showData ? bands.map(b => `<tr><td class="tnum">${b.age}</td><td class="tnum" style="text-align:right;">${fmtMoney(b.p10)}</td><td class="tnum" style="text-align:right;">${fmtMoney(b.p25)}</td><td class="tnum" style="text-align:right;"><b>${fmtMoney(b.p50)}</b></td><td class="tnum" style="text-align:right;">${fmtMoney(b.p75)}</td><td class="tnum" style="text-align:right;">${fmtMoney(b.p90)}</td></tr>`).join('') : '';
   return `<div data-fanwrap="${id}">
@@ -6522,9 +6548,10 @@ function fanChartSVG(bands, marker, id, opts) {
       <polygon points="${poly('p10', 'p90')}" fill="var(--color-accent-100)"></polygon>
       <polygon points="${poly('p25', 'p75')}" fill="var(--color-accent-300)" opacity="0.75"></polygon>
       <polyline points="${median}" fill="none" stroke="var(--color-accent-700)" stroke-width="2.5"></polyline>
-      ${markerEls}${ageTicks}${hits}<g pointer-events="none">${cursor}</g>
+      ${markerEls}${ageTicks}${hits}${historySVG}<g pointer-events="none">${cursor}</g>
     </svg>
     <div style="display:flex;gap:18px;flex-wrap:wrap;font-size:11px;margin-top:8px;" class="text-muted">
+      ${history.length?'<span><span class="swatch" style="background:var(--color-teal);"></span> Recorded check-ins · dotted line starts projection</span>':''}
       <span><span class="swatch" style="background:var(--color-accent-700);"></span> Median simulated balance</span>
       <span><span class="swatch" style="background:var(--color-accent-300);"></span> Middle half of outcomes</span>
       <span><span class="swatch" style="background:var(--color-accent-100);"></span> 10th–90th percentile range</span>
@@ -6543,9 +6570,9 @@ function onFanHover(e) {
   if (!hit) return;
   const id = hit.dataset.fanid, age = +hit.dataset.age, st = FAN_STATE[id];
   if (!st) return;
-  const b = st.byAge[age]; if (!b) return;
+  const b = hit.dataset.historyDate ? st.historyByDate[hit.dataset.historyDate] : st.byAge[age]; if (!b) return;
   const ro = document.getElementById(id + '-readout');
-  if (ro) ro.innerHTML = `<b>${st.yearOffset?age+st.yearOffset:'Age '+age}:</b> median <b>${fmtCompactMoney(b.p50)}</b> · middle 50%: ${fmtCompactMoney(b.p25)}–${fmtCompactMoney(b.p75)} · middle 80%: ${fmtCompactMoney(b.p10)}–${fmtCompactMoney(b.p90)}`;
+  if (ro) ro.innerHTML = b.history ? `<b>${esc(formatCheckinDate(b.date))}:</b> recorded <b>${fmtMoney(b.recordedValue)}</b> · plotted ${fmtMoney(b.p50)}` : `<b>${st.yearOffset?age+st.yearOffset:'Age '+age}:</b> median <b>${fmtCompactMoney(b.p50)}</b> · middle 50%: ${fmtCompactMoney(b.p25)}–${fmtCompactMoney(b.p75)} · middle 80%: ${fmtCompactMoney(b.p10)}–${fmtCompactMoney(b.p90)}`;
   const cx = +hit.dataset.cx;
   const marker = document.getElementById(id + '-marker');
   if (marker) marker.style.opacity = st.markerX != null && Math.abs(cx - st.markerX) <= st.markerFadeDistance ? '0.16' : '';
@@ -7072,6 +7099,7 @@ function renderCollege() {
     const model = COLLEGE_CACHE.get(cid).model;
     const { cfg, base } = model;
     const inputCfg = buildCollegeConfig(cid);
+    const costBasis=oc.costInputBasis==='college'?'college':'today',costEntry=collegeCostEntry(inputCfg,costBasis);
     // Display unit: inflate each year-tied figure to that year when "Future dollars" is on.
     const cAge = cfg.currentAge;
     const nomAt = (real, atAge) => real * Math.pow(1 + infl, Math.max(0, atAge - cAge));
@@ -7105,30 +7133,32 @@ function renderCollege() {
       <div style="padding:20px;">
         ${noAcct ? `<p class="text-muted" style="font-size:13px;margin:0 0 14px;">Starting at $0. Link a 529 in <a data-act="nav" data-view="accounts" style="cursor:pointer;color:var(--color-accent);">Settings › Accounts</a>.</p>` : ''}
         ${glideNote}
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:16px;margin-bottom:16px;">
-          <div class="field"><label>Annual college cost estimate</label><input class="input tnum" inputmode="decimal" data-act="cl-cost" data-child="${esc(cid)}" value="${fmtEditNum(inputCfg.annualCost)}" placeholder="35,000"><span class="text-muted" style="font-size:11px;">Annual total in the estimate year below</span></div>
-          <div class="field"><label>Estimate year</label><input class="input tnum" type="number" min="1900" max="2200" data-act="cl-estimate-year" data-child="${esc(cid)}" value="${inputCfg.estimateYear}"><span class="text-muted">Enter today’s year or the year of your forecast.</span></div>
-          <div class="field"><label>College cost increase (%/year)</label><input class="input tnum" type="number" min="0" max="20" step="0.1" data-act="cl-cost-growth" data-child="${esc(cid)}" value="${inputCfg.costGrowthPct}"></div>
+        <div class="college-inputs" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:16px;margin-bottom:16px;">
+          <div class="field"><label>Annual college cost</label><input class="input tnum" inputmode="decimal" aria-label="Annual college cost in ${costBasis==='today'?inputCfg.currentYear:costEntry.enrollmentYear}" data-act="cl-cost" data-child="${esc(cid)}" value="${fmtEditNum(costEntry.value)}" placeholder="35,000"><div class="college-cost-toggle" role="group" aria-label="College cost estimate basis">${[['today','Cost today'],['college','At enrollment']].map(([mode,label])=>`<button type="button" class="btn btn-sm ${costBasis===mode?'btn-primary':'btn-secondary'}" aria-pressed="${costBasis===mode}" data-act="cl-cost-basis" data-child="${esc(cid)}" data-mode="${mode}">${label}</button>`).join('')}</div><span class="text-muted college-cost-equivalent">${costBasis==='today'?`≈ ${fmtMoney(costEntry.enrollment)} in ${costEntry.enrollmentYear}`:`≈ ${fmtMoney(costEntry.today)} college cost today`} · ${inputCfg.costGrowthPct}% annual cost increase</span></div>
           <div class="field"><label>Years of college</label><input class="input tnum" inputmode="numeric" data-act="cl-years" data-child="${esc(cid)}" value="${inputCfg.years}" placeholder="4"></div>
           <div class="field"><label>Starting age</label><input class="input tnum" inputmode="numeric" data-act="cl-startage" data-child="${esc(cid)}" value="${inputCfg.startAge}" placeholder="18"><span class="text-muted" style="font-size:11px;">first tuition year</span></div>
           <div class="field"><label>You add each year</label><input class="input tnum" inputmode="decimal" data-act="cl-contrib" data-child="${esc(cid)}" value="${fmtEditNum(inputCfg.annualContrib)}" placeholder="0"><span class="text-muted" style="font-size:11px;">today's dollars</span></div>
         </div>
-        ${inputCfg.legacy?`<p class="rep-note">Review this saved estimate: ${fmtMoney(inputCfg.annualCost)} currently means today’s dollars, with costs growing at general inflation (${inputCfg.inflationPct}%). Enter its estimate year to confirm its meaning and use the new 4% default.</p>`:''}
-        <p class="text-muted" style="font-size:12px;line-height:1.6">New plans model college costs increasing at <strong>4% annually</strong>, including general inflation—not an additional 4%. This editable assumption uses the historical tuition CAGR reported by <a href="https://educationdata.org/average-cost-of-college" target="_blank" rel="noopener noreferrer">Education Data Initiative</a> (September 2026). Applying it to total attendance cost is a planning simplification, not a forecast.</p>
-        <details class="projection-how" ${ui.collegeAssumptionsChild===cid?'open':''}><summary>Inflation &amp; contributions</summary><p>General inflation: ${inputCfg.inflationPct}% (set in retirement assumptions). The model converts dated bills to today’s dollars once; the chart display does not change funding confidence.</p>
+        <details class="projection-how" ${ui.collegeAssumptionsChild===cid?'open':''}><summary>College settings</summary>
+        ${inputCfg.legacy?`<p>Saved estimate retained: costs currently grow at ${inputCfg.costGrowthPct}% per year. Review the rate below; new plans use 4%.</p>`:''}
+        <div class="field" style="max-width:240px"><label>College cost increase (%/year)</label><input class="input tnum" type="number" min="0" max="20" step="0.1" data-act="cl-cost-growth" data-child="${esc(cid)}" value="${inputCfg.costGrowthPct}"></div>
+        <p>Default: <strong>4% annually</strong>, including general inflation. Based on historical tuition growth reported by <a href="https://educationdata.org/average-cost-of-college" target="_blank" rel="noopener noreferrer">Education Data Initiative</a> (September 2026). Applied to total college costs as an editable planning assumption, not a forecast.</p>
+        <p>General inflation: ${inputCfg.inflationPct}% (retirement settings). The cost toggle converts the same estimate between today and enrollment using college-cost growth. The results toggle changes purchasing-power display only.</p>
         <label>Annual contribution increases <select class="input" data-act="cl-contribution-mode" data-child="${esc(cid)}">${[['fixed','None — fixed dollar amount'],['inflation','With general inflation'],['custom','Custom rate']].map(([v,t])=>`<option value="${v}" ${inputCfg.contributionMode===v?'selected':''}>${t}</option>`).join('')}</select></label>
         ${inputCfg.contributionMode==='custom'?`<label>Contribution increase (%/year)<input class="input" type="number" min="0" max="20" step="0.1" data-act="cl-contribution-growth" data-child="${esc(cid)}" value="${oc.contributionGrowthPct??0}"></label>`:''}
         <label><input type="checkbox" data-act="cl-continue" data-child="${esc(cid)}" ${inputCfg.continueContributions?'checked':''}> Continue contributions during college</label><p>Deposits occur at each future year-end, before that year’s college bill. No additional deposit is assumed today.</p></details>
         ${collegeStaleNotice(collegeStale)}
-        <div class="college-kpis"><div class="college-kpi"><span class="kicker">Saved now</span><strong>${fmtMoney(startBal)}</strong></div><div class="college-kpi"><span class="kicker">Before ${cfg.currentYear+Math.max(0,cfg.startAge-cfg.currentAge)} bill · median</span><strong>${base.beforeFirstBillMedian==null?'—':fmtMoney(M(base.beforeFirstBillMedian,Math.max(cfg.startAge,cfg.currentAge)))}</strong></div><div class="college-kpi"><span class="kicker">Projected cost</span><strong>${fmtMoney(totalCost)}</strong></div><div class="college-kpi"><span class="kicker">Funding confidence</span><strong style="color:var(--color-accent-700);">${confidence}</strong></div></div>
+        <div class="college-kpis"><div class="college-kpi"><span class="kicker">Saved now</span><strong>${fmtMoney(startBal)}</strong></div><div class="college-kpi"><span class="kicker">Projected cost</span><strong>${fmtMoney(totalCost)}</strong></div><div class="college-kpi"><span class="kicker">Funding confidence</span><strong style="color:var(--color-accent-700);">${confidence}</strong></div></div>
         <p class="text-muted" style="font-size:12px;margin:0 0 12px;">${base.remainingYears ? `Funding all ${base.remainingYears} remaining college years · ${unit}.` : 'No college years remain in this plan.'}</p>
-        <details class="projection-how"><summary>College bills by year</summary><div style="overflow-x:auto"><table class="table"><thead><tr><th>Year</th><th>Projected bill (${unit})</th></tr></thead><tbody>${remainingBills.map(b=>`<tr><td>${b.year}</td><td>${fmtMoney(future?b.nominal:b.real)}</td></tr>`).join('')}</tbody><tfoot><tr><th>Total</th><td>${fmtMoney(totalCost)}</td></tr></tfoot></table></div></details>
+
         <details class="projection-how college-plan-help" style="margin-bottom:16px;"><summary>How to read this plan</summary>
+          <h5 style="margin:12px">College bills by year</h5><div style="overflow-x:auto"><table class="table"><thead><tr><th>Year</th><th>Projected bill (${unit})</th></tr></thead><tbody>${remainingBills.map(b=>`<tr><td>${b.year}</td><td>${fmtMoney(future?b.nominal:b.real)}</td></tr>`).join('')}</tbody><tfoot><tr><th>Total</th><td>${fmtMoney(totalCost)}</td></tr></tfoot></table></div>
           <p>Confidence is the share of simulated paths that pay every remaining college bill: High ≥85%, Medium 70–84%, Low &lt;70%. These labels describe this model, not a guarantee.</p>
+          <p>Recorded check-ins appear in teal; they are actual saved balances, not returns. Future-dollar view preserves their recorded amounts; today’s-dollar view adjusts them for general inflation. The dotted line starts the projection using the latest saved balance.</p>
           <p>The chart shows median balances and the middle 80% of outcomes. Balances during college are after tuition. The yellow band covers the decline into the first bill through the final payment. Hover or tap to see values.</p>
           <p>Contributions ${cfg.continueContributions?'continue during college':'stop when college begins'}. If college has started, this year’s bill is assumed unpaid; prior years are excluded. Costs use the estimate year entered; contributions start in today’s dollars.</p>
         </details>
-        ${fanChartSVG(dispBands, { age: drawdownBandStart, label: 'Plan peak', showAge: false }, fanId, { yearOffset:cfg.currentYear-cfg.currentAge, tickEvery: (base.bands[base.bands.length - 1].age - base.bands[0].age) <= 18 ? 2 : 5, shadeFrom: drawdownBandStart, shadeTo: cfg.startAge + cfg.years - 1, shadeLabel: 'drawdown years', showData: false })}
+        ${fanChartSVG(dispBands, { age: drawdownBandStart, label: 'Plan peak', showAge: false }, fanId, { history:collegeHistory(cid,cfg,future), yearOffset:cfg.currentYear-cfg.currentAge, tickEvery: (base.bands[base.bands.length - 1].age - base.bands[0].age) <= 18 ? 2 : 5, shadeFrom: drawdownBandStart, shadeTo: cfg.startAge + cfg.years - 1, shadeLabel: 'drawdown years', showData: false })}
       </div></div>
     </section>`;
   }).join('');
@@ -7142,7 +7172,8 @@ function applyCollegeSetting(a, ds, el) {
   cs.byChild = cs.byChild || {};
   const oc = cs.byChild[ds.child] = cs.byChild[ds.child] || {};
   const wasLegacy=oc.costEstimateYear==null && oc.annualCostReal!=null;
-  if(['cl-contribution-mode','cl-contribution-growth','cl-continue'].includes(a))ui.collegeAssumptionsChild=ds.child;
+  if(a==='cl-cost-basis'){oc.costInputBasis=el.value==='college'?'college':'today';markDirty();return;}
+  if(['cl-cost-growth','cl-contribution-mode','cl-contribution-growth','cl-continue'].includes(a))ui.collegeAssumptionsChild=ds.child;
   if(['cl-cost','cl-estimate-year','cl-cost-growth'].includes(a)) {
     const value=Number(String(el.value).replace(/[$,\s]/g,''));
     const valid=String(el.value).trim()!=='' && Number.isFinite(value) && (a==='cl-estimate-year'?Number.isInteger(value)&&value>=1900&&value<=2200:a==='cl-cost-growth'?value>=0&&value<=20:value>=0&&value<=1000000);
@@ -7150,7 +7181,7 @@ function applyCollegeSetting(a, ds, el) {
     oc.costEstimateAmount??=oc.annualCostReal??cs.defaultAnnualCostReal;
     oc.costEstimateYear??=new Date().getFullYear();oc.costGrowthPct??=4;
     oc.contributionMode??=wasLegacy?'inflation':'fixed';
-    if(a==='cl-cost')oc.costEstimateAmount=value;
+    if(a==='cl-cost'){oc.costEstimateAmount=value;oc.costEstimateYear=oc.costInputBasis==='college'?Number(childById(ds.child).birthYear)+(oc.startAge??cs.startAge):new Date().getFullYear();}
     if(a==='cl-estimate-year')oc.costEstimateYear=value;
     if(a==='cl-cost-growth')oc.costGrowthPct=value;
   }
@@ -7884,6 +7915,7 @@ function onClick(e) {
     case 'ov-toggle': ui.taxAdvanced = true; render(); break;
     case 'ov-clear': portfolio.taxSettings.override = null; ui.taxAdvanced = false; markDirty(); render(); break;
     // Retirement modeler
+    case 'cl-cost-basis': applyCollegeSetting('cl-cost-basis',ds,{value:ds.mode});render();break;
     case 'dollar-mode': if(ds.college==='yes')ui.collegeDollarMode=ds.mode==='today'?'today':'future';else ui.dollarMode = ds.mode === 'future' ? 'future' : 'today'; render(); break; // display-only; no re-sim
     case 'rd-confirm-mapping': portfolio.retirementSettings.mappingConfirmed = true; invalidateRetireCache(); markDirty(); render(); break;
     case 'rd-unconfirm': portfolio.retirementSettings.mappingConfirmed = false; markDirty(); render(); break;
