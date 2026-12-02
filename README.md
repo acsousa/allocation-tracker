@@ -431,8 +431,11 @@ Contributions may stay fixed, grow with general inflation, or grow at a custom
 rate, and may optionally continue during college. Deposits occur at future year-end
 before that year's bill; no extra deposit is assumed at the current starting point.
 
-College settings (collapsed by default) contains cost growth, its source, and
-contribution assumptions. The yearly bill table is inside How to read this plan.
+One College settings section (collapsed at the bottom, after all children) contains
+shared cost growth, its source, and contribution assumptions. Annual contribution
+increases default to None, meaning fixed nominal deposits. Changing a shared
+setting applies it to every child; previously saved cost rates remain until a
+shared rate is explicitly chosen. The yearly bill table is inside How to read this plan.
 Historical 529 points use each check-in's recorded holding/account mapping,
 including subsequently archived holdings. Missing child records are not plotted
 as zero. Teal history is separate from the simulated range: future-dollar display

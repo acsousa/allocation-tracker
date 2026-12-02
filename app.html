@@ -782,6 +782,19 @@
   .college-kpis { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;margin:14px 0 18px;background:var(--color-divider);border:1px solid var(--color-divider);border-radius:var(--radius-md);overflow:hidden; }
   .college-plan-card .projection-how > label, .college-plan-card .projection-how > .field { display:block;margin:10px 12px; }
   .college-plan-card .projection-how select.input { border:1px solid var(--color-divider);box-sizing:border-box;width:100%; }
+  .college-plan-help, .college-shared-settings { font-size:12px;line-height:1.55; }
+  .college-plan-help p, .college-shared-settings p { font-size:12px;margin:8px 0; }
+  .college-bills-heading { margin:8px 12px 6px;font-size:12px; }
+  .college-bills-wrap { margin:0 12px 12px;max-width:390px;overflow-x:auto; }
+  .college-bills-table, .college-bills-wrap .table-scroll .college-bills-table { width:100%;min-width:0;table-layout:fixed;font-size:12px; }
+  .college-bills-table th:first-child { width:65px; }
+  .college-bills-table th, .college-bills-table td { padding:5px 8px;font-size:12px;line-height:1.4; }
+  .college-bills-table th { font-size:10px;letter-spacing:.04em; }
+  .college-bills-table td:last-child, .college-bills-table th:last-child { text-align:right; }
+  .college-settings-content { padding:0 12px 12px; }
+  .college-settings-content .field { max-width:380px;margin:10px 0; }
+  .college-settings-content p { padding:0; }
+  .college-settings-content select.input { border:1px solid var(--color-divider);width:100%;box-sizing:border-box; }
   .college-cost-toggle { display:flex;gap:4px;flex-wrap:wrap;margin:4px 0 8px; }
   .college-cost-toggle .btn { font-size:11px;padding:4px 8px;min-height:28px; }
   .college-cost-equivalent { font-size:12px;line-height:1.5; }
@@ -1938,16 +1951,16 @@ function buildCollegeConfig(childId, overrides) {
   const legacy=oc.costEstimateYear==null && oc.annualCostReal!=null;
   const amount=overrides?.annualCost??oc.costEstimateAmount??oc.annualCostReal??cs.defaultAnnualCostReal;
   const estimateYear=oc.costEstimateYear??currentYear;
-  const growthPct=legacy?inflationPct:(oc.costGrowthPct??4);
+  const growthPct=cs.costGrowthPct??(legacy?inflationPct:(oc.costGrowthPct??4));
   const schedule=collegeCostSchedule({amount,estimateYear,growthPct,inflationPct,currentYear,birthYear:currentYear-currentAge,startAge,years});
-  const contributionMode=oc.contributionMode??(legacy?'inflation':'fixed');
-  const nominalContributionGrowth=contributionMode==='inflation'?inflationPct:contributionMode==='custom'?(oc.contributionGrowthPct??0):0;
+  const contributionMode=cs.contributionMode??'fixed';
+  const nominalContributionGrowth=contributionMode==='inflation'?inflationPct:contributionMode==='custom'?(cs.contributionGrowthPct??0):0;
   return {
     startBal:collegeStartBalance(childId),currentAge,currentYear,startAge,years,annualCost:amount,
     estimateYear,costGrowthPct:growthPct,inflationPct,legacy,...schedule,
     annualContrib:oc.annualContribReal??0, contributionMode,
     contribGrowth:(1+nominalContributionGrowth/100)/(1+inflationPct/100)-1,
-    continueContributions:oc.continueContributions===true,
+    continueContributions:cs.continueContributions===true,
     msByAge:collegeMsByAge(childId),paths:siteSimulationPaths(),seed:(cs.seed>>>0)||24680,
   };
 }
@@ -2181,6 +2194,13 @@ function validatePortfolio(data) {
       ranged(pair[0], 'retirementSettings.muSigma.' + cls + '[0]', -99, 100);
       ranged(pair[1], 'retirementSettings.muSigma.' + cls + '[1]', 0, 200);
     }
+  }
+  if(data.collegeSettings) {
+    const cs=data.collegeSettings;
+    if(cs.costGrowthPct!=null)ranged(cs.costGrowthPct,'college cost increase',0,20);
+    if(cs.contributionGrowthPct!=null)ranged(cs.contributionGrowthPct,'college contribution increase',0,20);
+    if(cs.contributionMode!=null)member(cs.contributionMode,'college contribution mode',['fixed','inflation','custom']);
+    if(cs.continueContributions!=null&&typeof cs.continueContributions!=='boolean')fail('college contributions','must be boolean');
   }
   if (data.collegeSettings && data.collegeSettings.byChild !== undefined) {
     object(data.collegeSettings.byChild, 'collegeSettings.byChild');
@@ -3346,6 +3366,7 @@ function loadDemoData() {
     paths: 10000,
   });
   p.collegeSettings = Object.assign(defaultCollegeSettings(), {
+    contributionMode: 'inflation', // Preserve the audited demo’s inflation-linked contribution example.
     paths: 10000,
     byChild: {
       [kid.id]: { annualCostReal: 25000, years: 4, startAge: 18, annualContribReal: 9000 },
@@ -7134,25 +7155,17 @@ function renderCollege() {
         ${noAcct ? `<p class="text-muted" style="font-size:13px;margin:0 0 14px;">Starting at $0. Link a 529 in <a data-act="nav" data-view="accounts" style="cursor:pointer;color:var(--color-accent);">Settings › Accounts</a>.</p>` : ''}
         ${glideNote}
         <div class="college-inputs" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:16px;margin-bottom:16px;">
-          <div class="field"><label>Annual college cost</label><input class="input tnum" inputmode="decimal" aria-label="Annual college cost in ${costBasis==='today'?inputCfg.currentYear:costEntry.enrollmentYear}" data-act="cl-cost" data-child="${esc(cid)}" value="${fmtEditNum(costEntry.value)}" placeholder="35,000"><div class="college-cost-toggle" role="group" aria-label="College cost estimate basis">${[['today','Cost today'],['college','At enrollment']].map(([mode,label])=>`<button type="button" class="btn btn-sm ${costBasis===mode?'btn-primary':'btn-secondary'}" aria-pressed="${costBasis===mode}" data-act="cl-cost-basis" data-child="${esc(cid)}" data-mode="${mode}">${label}</button>`).join('')}</div><span class="text-muted college-cost-equivalent">${costBasis==='today'?`≈ ${fmtMoney(costEntry.enrollment)} in ${costEntry.enrollmentYear}`:`≈ ${fmtMoney(costEntry.today)} college cost today`} · ${inputCfg.costGrowthPct}% annual cost increase</span></div>
+          <div class="field"><label>Annual college cost</label><input class="input tnum" inputmode="decimal" aria-label="Annual college cost in ${costBasis==='today'?inputCfg.currentYear:costEntry.enrollmentYear}" data-act="cl-cost" data-child="${esc(cid)}" value="${fmtEditNum(costEntry.value)}" placeholder="35,000"><div class="college-cost-toggle" role="group" aria-label="College cost estimate basis">${[['today','Cost today'],['college','At enrollment']].map(([mode,label])=>`<button type="button" class="btn btn-sm ${costBasis===mode?'btn-primary':'btn-secondary'}" aria-pressed="${costBasis===mode}" data-act="cl-cost-basis" data-child="${esc(cid)}" data-mode="${mode}">${label}</button>`).join('')}</div><span class="text-muted college-cost-equivalent">${costBasis==='today'?`≈ ${fmtMoney(costEntry.enrollment)} in ${costEntry.enrollmentYear}`:`≈ ${fmtMoney(costEntry.today)} college cost today`}</span></div>
           <div class="field"><label>Years of college</label><input class="input tnum" inputmode="numeric" data-act="cl-years" data-child="${esc(cid)}" value="${inputCfg.years}" placeholder="4"></div>
           <div class="field"><label>Starting age</label><input class="input tnum" inputmode="numeric" data-act="cl-startage" data-child="${esc(cid)}" value="${inputCfg.startAge}" placeholder="18"><span class="text-muted" style="font-size:11px;">first tuition year</span></div>
           <div class="field"><label>You add each year</label><input class="input tnum" inputmode="decimal" data-act="cl-contrib" data-child="${esc(cid)}" value="${fmtEditNum(inputCfg.annualContrib)}" placeholder="0"><span class="text-muted" style="font-size:11px;">today's dollars</span></div>
         </div>
-        <details class="projection-how" ${ui.collegeAssumptionsChild===cid?'open':''}><summary>College settings</summary>
-        ${inputCfg.legacy?`<p>Saved estimate retained: costs currently grow at ${inputCfg.costGrowthPct}% per year. Review the rate below; new plans use 4%.</p>`:''}
-        <div class="field" style="max-width:240px"><label>College cost increase (%/year)</label><input class="input tnum" type="number" min="0" max="20" step="0.1" data-act="cl-cost-growth" data-child="${esc(cid)}" value="${inputCfg.costGrowthPct}"></div>
-        <p>Default: <strong>4% annually</strong>, including general inflation. Based on historical tuition growth reported by <a href="https://educationdata.org/average-cost-of-college" target="_blank" rel="noopener noreferrer">Education Data Initiative</a> (September 2026). Applied to total college costs as an editable planning assumption, not a forecast.</p>
-        <p>General inflation: ${inputCfg.inflationPct}% (retirement settings). The cost toggle converts the same estimate between today and enrollment using college-cost growth. The results toggle changes purchasing-power display only.</p>
-        <label>Annual contribution increases <select class="input" data-act="cl-contribution-mode" data-child="${esc(cid)}">${[['fixed','None — fixed dollar amount'],['inflation','With general inflation'],['custom','Custom rate']].map(([v,t])=>`<option value="${v}" ${inputCfg.contributionMode===v?'selected':''}>${t}</option>`).join('')}</select></label>
-        ${inputCfg.contributionMode==='custom'?`<label>Contribution increase (%/year)<input class="input" type="number" min="0" max="20" step="0.1" data-act="cl-contribution-growth" data-child="${esc(cid)}" value="${oc.contributionGrowthPct??0}"></label>`:''}
-        <label><input type="checkbox" data-act="cl-continue" data-child="${esc(cid)}" ${inputCfg.continueContributions?'checked':''}> Continue contributions during college</label><p>Deposits occur at each future year-end, before that year’s college bill. No additional deposit is assumed today.</p></details>
         ${collegeStaleNotice(collegeStale)}
         <div class="college-kpis"><div class="college-kpi"><span class="kicker">Saved now</span><strong>${fmtMoney(startBal)}</strong></div><div class="college-kpi"><span class="kicker">Projected cost</span><strong>${fmtMoney(totalCost)}</strong></div><div class="college-kpi"><span class="kicker">Funding confidence</span><strong style="color:var(--color-accent-700);">${confidence}</strong></div></div>
         <p class="text-muted" style="font-size:12px;margin:0 0 12px;">${base.remainingYears ? `Funding all ${base.remainingYears} remaining college years · ${unit}.` : 'No college years remain in this plan.'}</p>
 
         <details class="projection-how college-plan-help" style="margin-bottom:16px;"><summary>How to read this plan</summary>
-          <h5 style="margin:12px">College bills by year</h5><div style="overflow-x:auto"><table class="table"><thead><tr><th>Year</th><th>Projected bill (${unit})</th></tr></thead><tbody>${remainingBills.map(b=>`<tr><td>${b.year}</td><td>${fmtMoney(future?b.nominal:b.real)}</td></tr>`).join('')}</tbody><tfoot><tr><th>Total</th><td>${fmtMoney(totalCost)}</td></tr></tfoot></table></div>
+          <h5 class="college-bills-heading">College bills by year</h5><div class="college-bills-wrap"><table class="table college-bills-table"><thead><tr><th>Year</th><th>Projected bill (${unit})</th></tr></thead><tbody>${remainingBills.map(b=>`<tr><td>${b.year}</td><td>${fmtMoney(future?b.nominal:b.real)}</td></tr>`).join('')}</tbody><tfoot><tr><th>Total</th><td>${fmtMoney(totalCost)}</td></tr></tfoot></table></div>
           <p>Confidence is the share of simulated paths that pay every remaining college bill: High ≥85%, Medium 70–84%, Low &lt;70%. These labels describe this model, not a guarantee.</p>
           <p>Recorded check-ins appear in teal; they are actual saved balances, not returns. Future-dollar view preserves their recorded amounts; today’s-dollar view adjusts them for general inflation. The dotted line starts the projection using the latest saved balance.</p>
           <p>The chart shows median balances and the middle 80% of outcomes. Balances during college are after tuition. The yellow band covers the decline into the first bill through the final payment. Hover or tap to see values.</p>
@@ -7163,34 +7176,54 @@ function renderCollege() {
     </section>`;
   }).join('');
 
-  return `<div class="outlook-stack">${outlookHeaderBlock('College planning', null)}${lead}${blocks}</div>`;
+  return `<div class="outlook-stack">${outlookHeaderBlock('College planning', null)}${lead}${blocks}${collegeSharedSettingsHTML()}</div>`;
+}
+
+function collegeSharedSettingsHTML() {
+  const cs=portfolio.collegeSettings||defaultCollegeSettings(),mode=cs.contributionMode??'fixed';
+  const rates=portfolio.children.map(c=>buildCollegeConfig(c.id).costGrowthPct);
+  const rate=cs.costGrowthPct??(rates.length&&rates.every(r=>r===rates[0])?rates[0]:null);
+  return `<details class="projection-how college-shared-settings" ${ui.collegeSettingsOpen?'open':''}><summary>College settings · all children</summary><div class="college-settings-content">
+    <div class="field"><label>College cost increase (%/year)</label><input class="input" type="number" min="0" max="20" step="0.1" data-act="cl-cost-growth" value="${rate??''}" placeholder="Mixed saved rates"></div>
+    <p>New plans default to 4% annual college-cost growth, including general inflation. <a href="https://educationdata.org/average-cost-of-college" target="_blank" rel="noopener noreferrer">Source: Education Data Initiative</a> (September 2026 historical tuition growth). This is an editable planning assumption, not a forecast.${cs.costGrowthPct==null?' Saved cost estimates retain their existing rates until you set a shared rate here.':''}</p>
+    <div class="field"><label>Annual contribution increases</label><select class="input" data-act="cl-contribution-mode">${[['fixed','None — fixed dollar amount'],['inflation','With general inflation'],['custom','Custom rate']].map(([v,t])=>`<option value="${v}" ${mode===v?'selected':''}>${t}</option>`).join('')}</select></div>
+    ${mode==='custom'?`<div class="field"><label>Contribution increase (%/year)</label><input class="input" type="number" min="0" max="20" step="0.1" data-act="cl-contribution-growth" value="${cs.contributionGrowthPct??0}"></div>`:''}
+    <label><input type="checkbox" data-act="cl-continue" ${cs.continueContributions?'checked':''}> Continue contributions during college</label>
+    <p>These settings apply to every child. “None” keeps each annual deposit fixed in dollars. General inflation is ${portfolio.retirementSettings?.inflationPct??2.5}% (retirement settings). Deposits occur at future year-end before the college bill; no extra deposit is assumed today.</p>
+  </div></details>`;
 }
 
 /* College field commit (per child). */
 function applyCollegeSetting(a, ds, el) {
   const cs = portfolio.collegeSettings = portfolio.collegeSettings || defaultCollegeSettings();
   cs.byChild = cs.byChild || {};
+  if(['cl-cost-growth','cl-contribution-mode','cl-contribution-growth','cl-continue'].includes(a)) {
+    if(a==='cl-cost-growth'||a==='cl-contribution-growth') {
+      const value=Number(el.value);
+      if(String(el.value).trim()===''||!Number.isFinite(value)||value<0||value>20){toast('Enter a rate from 0% to 20%.');return;}
+      if(a==='cl-cost-growth') {
+        for(const child of portfolio.children){const entry=cs.byChild[child.id] ||= {};if(entry.costEstimateYear==null){entry.costEstimateAmount=entry.annualCostReal??cs.defaultAnnualCostReal;entry.costEstimateYear=new Date().getFullYear();}}
+        cs.costGrowthPct=value;
+      } else cs.contributionGrowthPct=value;
+    }else if(a==='cl-contribution-mode')cs.contributionMode=['fixed','inflation','custom'].includes(el.value)?el.value:'fixed';
+    else cs.continueContributions=el.checked;
+    ui.collegeSettingsOpen=true;markDirty();return;
+  }
   const oc = cs.byChild[ds.child] = cs.byChild[ds.child] || {};
   const wasLegacy=oc.costEstimateYear==null && oc.annualCostReal!=null;
   if(a==='cl-cost-basis'){oc.costInputBasis=el.value==='college'?'college':'today';markDirty();return;}
-  if(['cl-cost-growth','cl-contribution-mode','cl-contribution-growth','cl-continue'].includes(a))ui.collegeAssumptionsChild=ds.child;
-  if(['cl-cost','cl-estimate-year','cl-cost-growth'].includes(a)) {
+  if(['cl-cost','cl-estimate-year'].includes(a)) {
     const value=Number(String(el.value).replace(/[$,\s]/g,''));
     const valid=String(el.value).trim()!=='' && Number.isFinite(value) && (a==='cl-estimate-year'?Number.isInteger(value)&&value>=1900&&value<=2200:a==='cl-cost-growth'?value>=0&&value<=20:value>=0&&value<=1000000);
     if(!valid){toast('Enter a valid cost, year (1900–2200), or increase (0–20%).');return;}
     oc.costEstimateAmount??=oc.annualCostReal??cs.defaultAnnualCostReal;
     oc.costEstimateYear??=new Date().getFullYear();oc.costGrowthPct??=4;
-    oc.contributionMode??=wasLegacy?'inflation':'fixed';
     if(a==='cl-cost'){oc.costEstimateAmount=value;oc.costEstimateYear=oc.costInputBasis==='college'?Number(childById(ds.child).birthYear)+(oc.startAge??cs.startAge):new Date().getFullYear();}
     if(a==='cl-estimate-year')oc.costEstimateYear=value;
-    if(a==='cl-cost-growth')oc.costGrowthPct=value;
   }
   else if (a === 'cl-years') oc.years = Math.max(1, Math.min(10, parseInt(el.value, 10) || 4));
   else if (a === 'cl-startage') oc.startAge = Math.max(15, Math.min(25, parseInt(el.value, 10) || 18));
   else if (a === 'cl-contrib') oc.annualContribReal = Math.max(0,Math.min(1000000,parseNum(el.value)||0));
-  else if(a==='cl-contribution-mode')oc.contributionMode=['fixed','inflation','custom'].includes(el.value)?el.value:'fixed';
-  else if(a==='cl-contribution-growth')oc.contributionGrowthPct=Math.max(0,Math.min(20,parseNum(el.value)||0));
-  else if(a==='cl-continue')oc.continueContributions=el.checked;
   if(!wasLegacy && oc.costEstimateYear==null){oc.costEstimateAmount=cs.defaultAnnualCostReal;oc.costEstimateYear=new Date().getFullYear();oc.costGrowthPct=4;}
   markDirty();
 }

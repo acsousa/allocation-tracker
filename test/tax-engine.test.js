@@ -625,5 +625,20 @@ near('lognormal median matches deterministic 5%', A.drawReturnFrom(() => ++zeroN
   ok('today view adjusts historical buying power without changing recorded data',real[0].value>5000 && real[0].recordedValue===5000);
 })();
 
+(() => {
+  A.portfolio=A.migrate({meta:{schemaVersion:9},children:[{id:'a',birthYear:2024,label:'A'},{id:'b',birthYear:2026,label:'B'}],collegeSettings:{byChild:{a:{annualCostReal:50000,annualContribReal:10000,contributionMode:'inflation'},b:{annualCostReal:70000,annualContribReal:20000}}}});
+  const first=A.buildCollegeConfig('a');
+  ok('annual contribution default is fixed even for legacy child settings',first.contributionMode==='fixed');
+  near('fixed deposits stay nominally constant',first.annualContrib*Math.pow(1+first.contribGrowth,10)*Math.pow(1+first.inflationPct/100,10),10000,.00001);
+  A.applyCollegeSetting('cl-cost-growth',{}, {value:'4.5'});
+  A.applyCollegeSetting('cl-contribution-mode',{}, {value:'custom'});
+  A.applyCollegeSetting('cl-contribution-growth',{}, {value:'3'});
+  A.applyCollegeSetting('cl-continue',{}, {checked:true});
+  for(const id of ['a','b']){const c=A.buildCollegeConfig(id);near('shared cost growth '+id,c.costGrowthPct,4.5,0);ok('shared contribution controls '+id,c.contributionMode==='custom'&&c.continueContributions);near('shared nominal contribution growth '+id,(1+c.contribGrowth)*(1+c.inflationPct/100),1.03,.000001);}
+  ok('shared settings do not create undefined child',!A.portfolio.collegeSettings.byChild.undefined);
+  const saved=A.migrate(JSON.parse(JSON.stringify(A.portfolio)));
+  near('shared assumptions persist',saved.collegeSettings.costGrowthPct,4.5,0);
+})();
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
