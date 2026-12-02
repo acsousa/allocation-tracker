@@ -179,6 +179,18 @@ try {
     for(const file of ['retirement-simulator.css','retirement-simulator.js','retirement-simulator-worker.js','retirement-handoff.js'])assert.ok(fs.existsSync(path.join(tmp,'assets',file)));
     assert.match(fs.readFileSync(path.join(tmp,'index.html'),'utf8'),/href="\/retirement-calculator.html"/);
   });
+  check('college calculator ships shared model, social preview and local assets',()=>{
+    const html=fs.readFileSync(path.join(tmp,'college-calculator.html'),'utf8');
+    assert.match(html,/https:\/\/realallocation.com\/college-calculator.html/);
+    assert.match(html,/twitter:card" content="summary_large_image/);
+    assert.match(html,/quartermaster-college-social.png/);
+    assert.match(html,/cs-form/);assert.ok(!html.includes('FUND_FEES'));
+    for(const file of ['college-simulator.js','college-simulator-model.js','college-simulator-worker.js','college-simulator.css'])assert.ok(fs.existsSync(path.join(tmp,'assets',file)));
+    const image=fs.readFileSync(path.join(tmp,'assets/quartermaster-college-social.png'));
+    assert.equal(image.readUInt32BE(16),1200);assert.equal(image.readUInt32BE(20),630);
+    assert.match(fs.readFileSync(path.join(tmp,'assets/college-simulator-model.js'),'utf8'),/function runCollegeProjection/);
+    assert.match(fs.readFileSync(path.join(tmp,'index.html'),'utf8'),/href="\/college-calculator.html"/);
+  });
   check('dedicated app entry stays simple with one graphic and three actions', () => {
     const app = fs.readFileSync(path.join(tmp, 'app', 'index.html'), 'utf8');
     assert.match(app, /class="view app-entry"/);

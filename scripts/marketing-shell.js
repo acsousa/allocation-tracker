@@ -7,6 +7,7 @@ const navigation = [
   ['decisions', '/#lp-decisions', 'Decisions'],
   ['privacy-section', '/#lp-privacy', 'Privacy'],
   ['retirement-calculator', '/retirement-calculator.html', 'Retirement calculator'],
+  ['college-calculator', '/college-calculator.html', 'College calculator'],
 ];
 
 function marketingHeader(current = '') {
@@ -17,7 +18,7 @@ function marketingHeader(current = '') {
     <a class="marketing-brand" href="/" aria-label="Quartermaster home">${logo}</a>
     <nav class="marketing-nav" aria-label="Main navigation">
       ${links}
-      <a class="marketing-open" data-analytics-event="${current==='retirement-calculator'?'retirement_portfolio_click':'start_here_click'}" href="${current==='retirement-calculator'?'/app/#setup':'/#start'}">${current==='retirement-calculator'?'Build portfolio':'Start here'} <span aria-hidden="true">→</span></a>
+      <a class="marketing-open" data-analytics-event="${current==='college-calculator'?'college_portfolio_click':current==='retirement-calculator'?'retirement_portfolio_click':'start_here_click'}" href="${['retirement-calculator','college-calculator'].includes(current)?'/app/#setup':'/#start'}">${['retirement-calculator','college-calculator'].includes(current)?'Build portfolio':'Start here'} <span aria-hidden="true">→</span></a>
     </nav>
   </header>`;
 }

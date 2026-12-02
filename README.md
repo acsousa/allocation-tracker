@@ -441,3 +441,18 @@ including subsequently archived holdings. Missing child records are not plotted
 as zero. Teal history is separate from the simulated range: future-dollar display
 preserves recorded amounts, while today's-dollar display adjusts past purchasing
 power with general inflation. Tooltip values always identify the recorded amount.
+
+## Standalone college calculator
+
+`/college-calculator.html` is a shareable one-child 529 savings simulator, linked
+from the public landing page and navigation. It shares the app's college engine,
+dated cost schedule, asset assumptions and age-based glide paths through the build;
+it does not load the instrument catalog. Contributions default to a fixed annual
+amount, with 4% college-cost growth and 2.5% general inflation, both editable.
+
+Simulations run in a local worker. Financial inputs are not stored automatically
+or sent through analytics; only allowlisted usage event names are tracked.
+The copy-link button shares the calculator URL without inputs. Portfolio setup
+starts a fresh portfolio; it does not invent accounts from the aggregate savings.
+The dedicated 1200×630 PNG and Open Graph/X metadata are emitted by the build.
+The public URL becomes shareable after deployment, not merely after creating a PR.
