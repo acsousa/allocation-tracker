@@ -20,7 +20,7 @@ const shim = `
   RETIRE_DATA, defaultRetirementSettings, retireCorr, blendMuSigma, retireBracketTax, retireBracketMarginal,
   ltcgStackTax, rmdStartAge, rmdDivisor, rmdAmount, mulberry32, gaussFrom, drawReturnFrom, ssFactor,
   estimatePIAmonthly, taxableSocialSecurity, doWithdraw, decumulateYear, runProjection, switchPointVerdict, conversionFillTop,
-  defaultCollegeSettings, collegeGroupMuSigma, runCollegeProjection, fmtCompactMoney, allocTableHTML,
+  collegeCostEntry, collegeHistory, collegeCostSchedule, applyCollegeSetting, defaultCollegeSettings, collegeGroupMuSigma, runCollegeProjection, fmtCompactMoney, allocTableHTML,
   retirePlanThroughAge, applyRetireSetting, estimateAnnualSavingsGap, projectionWorkerSource,
   retireModel, retireCacheIsCurrent,
 });`;
@@ -30,8 +30,8 @@ const ctxWindow = { addEventListener() {}, removeEventListener() {}, matchMedia(
 const sandbox = {
   window: ctxWindow,
   self: { crypto: { getRandomValues: (a) => { for (let i = 0; i < a.length; i++) a[i] = Math.floor(Math.random() * 256); return a; } } },
-  document: { addEventListener() {}, getElementById() { return null; }, querySelectorAll() { return []; }, querySelector() { return null; }, createElement() { return { style: {} }; }, body: { appendChild() {} } },
-  console,
+  document: { addEventListener() {}, getElementById() { return null; }, querySelectorAll() { return []; }, querySelector() { return null; }, createElement() { return { style: {}, setAttribute() {} }; }, body: { appendChild() {} } },
+  console, setTimeout(){return 1;}, clearTimeout(){},
   getComputedStyle: () => ({getPropertyValue: () => '#123456'}),
 };
 vm.createContext(sandbox);
@@ -68,7 +68,7 @@ const v2 = {
 
 /* ---------- migration (v2 -> v7) ---------- */
 const p = A.migrate(JSON.parse(JSON.stringify(v2)));
-ok('migrate: schemaVersion -> 8', p.meta.schemaVersion === 8);
+ok('migrate: schemaVersion -> 9', p.meta.schemaVersion === 9);
 ok('migrate: plans[] added', Array.isArray(p.plans));
 ok('migrate: taxSettings added', p.taxSettings && p.taxSettings.networkEnabled === false);
 ok('migrate: taxSettings.inStateMuni default false', p.taxSettings.inStateMuni === false);
@@ -80,14 +80,14 @@ const vById = Object.fromEntries(p.accounts.map(a => [a.id, a.vehicle]));
 ok('migrate infers vehicle: Roth IRA -> ira', vById.a_roth === 'ira');
 ok('migrate infers vehicle: 401k -> 401k', vById.a_pre === '401k');
 ok('migrate infers vehicle: Brokerage -> taxable', vById.a_tax === 'taxable');
-ok('migrate idempotent', (() => { const q = A.migrate(JSON.parse(JSON.stringify(p))); return q.plans.length === 0 && q.accounts.length === 3 && q.meta.schemaVersion === 8; })());
+ok('migrate idempotent', (() => { const q = A.migrate(JSON.parse(JSON.stringify(p))); return q.plans.length === 0 && q.accounts.length === 3 && q.meta.schemaVersion === 9; })());
 
 /* v4 -> v5 specifically: a v4 file (no retirementSettings) gains them without losing data */
 const v4 = JSON.parse(JSON.stringify(p));
 v4.meta.schemaVersion = 4;
 delete v4.retirementSettings;
 const p5 = A.migrate(v4);
-ok('v4->v8: bumps to 8', p5.meta.schemaVersion === 8);
+ok('v4->v9: bumps to 9', p5.meta.schemaVersion === 9);
 ok('v4->v6: adds retirementSettings', p5.retirementSettings && p5.retirementSettings.paths === 10000 && p5.retirementSettings.accountScope === 'retirement');
 ok('v4->v5: adds collegeSettings', p5.collegeSettings && p5.collegeSettings.years === 4);
 ok('v4->v5: preserves holdings + accounts', p5.holdings.length === 3 && p5.accounts.length === 3);
@@ -97,11 +97,11 @@ v3.meta.schemaVersion = 3;
 v3.accounts.forEach(a => { delete a.vehicle; });
 delete v3.taxSettings.inStateMuni; delete v3.retirementSettings;
 const p35 = A.migrate(v3);
-ok('v3->v8: bumps to 8', p35.meta.schemaVersion === 8);
+ok('v3->v9: bumps to 9', p35.meta.schemaVersion === 9);
 ok('v3->v5: back-fills vehicle', p35.accounts.every(a => !!a.vehicle));
 ok('v3->v5: adds inStateMuni', p35.taxSettings.inStateMuni === false);
 ok('v3->v5: adds retirementSettings', !!p35.retirementSettings);
-ok('emptyPortfolio is v8 with tax + retirement fields', (() => { const e = A.migrate({ meta: { schemaVersion: 7 } }); return e.meta.schemaVersion === 8 && Array.isArray(e.plans) && e.taxSettings.inStateMuni === false && !!e.retirementSettings; })());
+ok('emptyPortfolio is v9 with tax + retirement fields', (() => { const e = A.migrate({ meta: { schemaVersion: 7 } }); return e.meta.schemaVersion === 9 && Array.isArray(e.plans) && e.taxSettings.inStateMuni === false && !!e.retirementSettings; })());
 
 /* ---------- brackets + rates ---------- */
 ok('marginalRate single 150k = 24%', A.marginalRate(R.federalBrackets.single, 150000) === 0.24);
@@ -569,6 +569,75 @@ near('lognormal median matches deterministic 5%', A.drawReturnFrom(() => ++zeroN
   near('RMD divisor at 110 uses extended IRS table',A.rmdDivisor(110),3.5,0);
   p.retirementSettings.birthYears[0]=new Date().getFullYear()-99;p.retirementSettings.planThroughAge=95;
   near('older imported profile retains a future horizon',A.buildRetireConfig().endAge,100,0);
+})();
+
+// Dated college costs: equivalent entry bases, real/nominal parity, and worker schedule.
+(() => {
+  const args={amount:58600,estimateYear:2024,growthPct:4.11,inflationPct:2.5,currentYear:2026,birthYear:2024,startAge:18,years:4};
+  const a=A.collegeCostSchedule(args);
+  near('2042 dated bill matches supplied analysis',a.bills[0].nominal,120993.3921236554,.001);
+  near('costs increase during college',a.bills.reduce((n,b)=>n+b.nominal,0),514636.4721354408,.001);
+  const b=A.collegeCostSchedule({...args,amount:a.bills[0].nominal,estimateYear:2042});
+  a.bills.forEach((bill,i)=>near('equivalent future estimate '+i,b.bills[i].real,bill.real,.000001));
+  const cfg={startBal:300000,currentAge:2,startAge:18,years:4,annualCost:0,annualContrib:0,contribGrowth:0,msByAge:()=>({mu:.03,sigma:0}),paths:100,seed:3,deterministic:true,costByAge:a.costByAge};
+  const real=A.runCollegeProjection(cfg);
+  let bal=cfg.startBal;
+  for(let k=1;k<=20;k++){bal*=1.03*1.025;const bill=a.bills.find(b=>b.age===2+k);if(bill)bal=Math.max(0,bal-bill.nominal);}
+  near('nominal and real cash-flow models agree',real.bands.at(-1).p50*Math.pow(1.025,20),bal,.00001);
+  const immediate={...cfg,currentAge:18,years:2,startBal:100,msByAge:()=>({mu:0,sigma:0}),costByAge:{18:100,19:104}};
+  near('scheduled current-year bill deducted once',A.runCollegeProjection(immediate).bands[0].p50,0,0);
+  near('continuing contributions pay subsequent bill',A.runCollegeProjection({...immediate,annualContrib:104,continueContributions:true}).fullSuccess,1,0);
+  near('stopping contributions fails subsequent bill',A.runCollegeProjection({...immediate,annualContrib:104}).fullSuccess,0,0);
+  const p=A.migrate({meta:{schemaVersion:8},children:[{id:'kid',label:'Child',birthYear:2026}],collegeSettings:{byChild:{kid:{annualCostReal:120000,annualContribReal:15000}}}});
+  A.portfolio=p;
+  let c=A.buildCollegeConfig('kid');
+  ok('legacy estimate flagged, not silently converted',c.legacy && c.annualCost===120000);
+  near('legacy real bills unchanged',c.bills[0].real,120000,.00001);
+  A.applyCollegeSetting('cl-estimate-year',{child:'kid'},{value:'2044'});
+  c=A.buildCollegeConfig('kid');
+  ok('explicit year confirms estimate and defaults to 4%',!c.legacy && c.estimateYear===2044 && c.costGrowthPct===4);
+  near('future estimate remains nominal anchor',c.bills.find(b=>b.year===2044).nominal,120000,.00001);
+  A.applyCollegeSetting('cl-estimate-year',{child:'kid'},{value:'not a year'});
+  near('invalid year leaves confirmed estimate intact',A.buildCollegeConfig('kid').estimateYear,2044,0);
+  const saved=A.migrate(JSON.parse(JSON.stringify(A.portfolio)));
+  near('estimate year survives save/load',saved.collegeSettings.byChild.kid.costEstimateYear,2044,0);
+})();
+
+(() => {
+  const p=A.migrate({meta:{schemaVersion:9},children:[{id:'kid',label:'Child',birthYear:2026}],collegeSettings:{byChild:{kid:{costEstimateAmount:120000,costEstimateYear:2044,costGrowthPct:4}}}});
+  A.portfolio=p;
+  const before=A.buildCollegeConfig('kid');
+  const entry=A.collegeCostEntry(before,'college');
+  near('enrollment input uses nominal college bill',entry.value,120000,.00001);
+  near('today input reverses college-cost growth, not CPI',A.collegeCostEntry(before,'today').value,120000/Math.pow(1.04,2044-new Date().getFullYear()),.00001);
+  A.applyCollegeSetting('cl-cost-basis',{child:'kid'},{value:'college'});
+  ok('cost basis toggle preserves model schedule',JSON.stringify(A.buildCollegeConfig('kid').bills)===JSON.stringify(before.bills));
+  A.applyCollegeSetting('cl-cost',{child:'kid'},{value:'125000'});
+  near('editing enrollment cost anchors enrollment year',A.buildCollegeConfig('kid').bills[0].nominal,125000,.00001);
+  p.accounts=[{id:'old',category:'529',childId:'kid',status:'archived'},{id:'new',category:'Non-Retirement'}];
+  p.holdings=[{id:'h',accountId:'new',status:'archived'}];
+  p.snapshots=[{date:'2024-06-01',values:[{holdingId:'h',marketValue:5000}],holdingDetails:{h:{id:'h',accountId:'old',status:'active'}}},{date:'2025-06-01',values:[]}];
+  const cfg=A.buildCollegeConfig('kid');
+  const nominal=A.collegeHistory('kid',cfg,true),real=A.collegeHistory('kid',cfg,false);
+  near('recorded history preserves archived holdings and old account assignment',nominal[0].recordedValue,5000,0);
+  near('nominal historic balance is exact recorded number',nominal[0].value,5000,0);
+  ok('missing child holdings do not fabricate zero history',nominal.length===1);
+  ok('today view adjusts historical buying power without changing recorded data',real[0].value>5000 && real[0].recordedValue===5000);
+})();
+
+(() => {
+  A.portfolio=A.migrate({meta:{schemaVersion:9},children:[{id:'a',birthYear:2024,label:'A'},{id:'b',birthYear:2026,label:'B'}],collegeSettings:{byChild:{a:{annualCostReal:50000,annualContribReal:10000,contributionMode:'inflation'},b:{annualCostReal:70000,annualContribReal:20000}}}});
+  const first=A.buildCollegeConfig('a');
+  ok('annual contribution default is fixed even for legacy child settings',first.contributionMode==='fixed');
+  near('fixed deposits stay nominally constant',first.annualContrib*Math.pow(1+first.contribGrowth,10)*Math.pow(1+first.inflationPct/100,10),10000,.00001);
+  A.applyCollegeSetting('cl-cost-growth',{}, {value:'4.5'});
+  A.applyCollegeSetting('cl-contribution-mode',{}, {value:'custom'});
+  A.applyCollegeSetting('cl-contribution-growth',{}, {value:'3'});
+  A.applyCollegeSetting('cl-continue',{}, {checked:true});
+  for(const id of ['a','b']){const c=A.buildCollegeConfig(id);near('shared cost growth '+id,c.costGrowthPct,4.5,0);ok('shared contribution controls '+id,c.contributionMode==='custom'&&c.continueContributions);near('shared nominal contribution growth '+id,(1+c.contribGrowth)*(1+c.inflationPct/100),1.03,.000001);}
+  ok('shared settings do not create undefined child',!A.portfolio.collegeSettings.byChild.undefined);
+  const saved=A.migrate(JSON.parse(JSON.stringify(A.portfolio)));
+  near('shared assumptions persist',saved.collegeSettings.costGrowthPct,4.5,0);
 })();
 
 console.log(`\n${pass} passed, ${fail} failed`);
