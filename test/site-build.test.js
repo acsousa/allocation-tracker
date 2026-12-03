@@ -95,7 +95,7 @@ try {
     assert.equal(new Set(built.map(footer)).size, 1);
     for (const html of built) {
       assert.ok(!footer(html).includes('Pricing'));
-      assert.match(html, /href="assets\/marketing.css"/);
+      assert.match(html, /href="assets\/marketing.css\?v=[a-f0-9]{12}"/);
       assert.match(header(html), /class="marketing-brand-lockup" src="assets\/quartermaster-lockup.png"/);
       assert.match(header(html), /class="marketing-brand-mark" src="assets\/quartermaster-mark.png"/);
     }
@@ -226,7 +226,7 @@ try {
   check('built pricing includes shared styles and launches the shared guide', () => {
     const html = fs.readFileSync(path.join(tmp, 'pricing.html'), 'utf8');
     assert.match(html, /<style>/);
-    assert.match(html, /href="assets\/marketing.css"/);
+    assert.match(html, /href="assets\/marketing.css\?v=[a-f0-9]{12}"/);
     assert.match(html, /href="\/#start"/);
   });
   check('pricing keeps four clarity cards in one desktop row', () => {

@@ -109,8 +109,10 @@ function buildSite(output = path.join(root, 'dist'), token = process.env.CF_WEB_
 `;
     return html.replace('</head>', markup + '</head>');
   };
+  const styleVersion = createHash('sha256').update(fs.readFileSync(path.join(root, 'assets/marketing.css'))).digest('hex').slice(0, 12);
   for (const [name, current] of publicPages) {
-    const html = applyMarketingShell(fs.readFileSync(path.join(root, name), 'utf8'), current);
+    const html = applyMarketingShell(fs.readFileSync(path.join(root, name), 'utf8'), current)
+      .replace('href="assets/marketing.css"', `href="assets/marketing.css?v=${styleVersion}"`);
     write(name, socialMetadata(hostedIcons(html), current).replace('</body>', analytics + '</body>'));
   }
   const app = readApp();
