@@ -36,3 +36,7 @@ assert.ok(retirement.calls.some(c=>c[0]==='event'&&c[1]==='page_view'&&c[2].page
 retirement.analytics.event('retirement_comparison',{comparison_kind:'save-more',savings:12345,currentAge:40,monthlySpending:5000});
 const retirementSent=retirement.calls.at(-1)[2];assert.equal(retirementSent.comparison_kind,'save-more');
 for(const key of ['savings','currentAge','monthlySpending'])assert.equal(retirementSent[key],undefined);
+const college=load('realallocation.com','https:','/college-calculator.html');college.listeners.DOMContentLoaded();
+assert.ok(college.calls.some(c=>c[0]==='event'&&c[1]==='page_view'&&c[2].page_location==='https://realallocation.com/college-calculator.html'));
+college.analytics.event('college_simulation_complete',{annualCost:120000,savings:50000,currentAge:2});
+assert.equal(college.calls.at(-1)[1],'college_simulation_complete');for(const key of ['annualCost','savings','currentAge'])assert.equal(college.calls.at(-1)[2][key],undefined);

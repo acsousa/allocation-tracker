@@ -88,16 +88,27 @@ try {
     assert.match(fs.readFileSync(path.join(tmp, 'pricing.html'), 'utf8'), /href="\/#start"/);
   });
   check('public pages share one header and footer source', () => {
-    const built = pages.map(name => fs.readFileSync(path.join(tmp, name), 'utf8'));
+    const built = [...pages, 'retirement-calculator.html', 'college-calculator.html', '404.html'].map(name => fs.readFileSync(path.join(tmp, name), 'utf8'));
     const header = html => html.match(/<header class="marketing-header">[\s\S]*?<\/header>/)[0].replace(/ aria-current="page"/g, '');
     const footer = html => html.match(/<footer class="marketing-footer">[\s\S]*?<\/footer>/)[0].replace(/ aria-current="page"/g, '');
     assert.equal(new Set(built.map(header)).size, 1);
     assert.equal(new Set(built.map(footer)).size, 1);
     for (const html of built) {
       assert.ok(!footer(html).includes('Pricing'));
-      assert.match(html, /href="assets\/marketing.css"/);
+      assert.match(html, /href="assets\/marketing.css\?v=[a-f0-9]{12}"/);
       assert.match(header(html), /class="marketing-brand-lockup" src="assets\/quartermaster-lockup.png"/);
       assert.match(header(html), /class="marketing-brand-mark" src="assets\/quartermaster-mark.png"/);
+    }
+  });
+  check('all public pages share the calculator menu and a single versioned stylesheet', () => {
+    for (const name of [...pages, 'retirement-calculator.html', 'college-calculator.html', '404.html']) {
+      const html = fs.readFileSync(path.join(tmp, name), 'utf8');
+      assert.equal((html.match(/href="\/?assets\/marketing\.css[^"]*"/g) || []).length, 1, name);
+      assert.match(html, /marketing\.css\?v=[a-f0-9]{12}/, name);
+      assert.match(html, /class="calculator-dropdown"/, name);
+      assert.match(html, />Retirement simulator<\/a>/, name);
+      assert.match(html, />College planner<\/a>/, name);
+      assert.match(html, /class="marketing-footer"/, name);
     }
   });
   check('public pages include a correctly sized social sharing card', () => {
@@ -132,7 +143,10 @@ try {
     assert.match(html, /data-focus-ring="1"/);
     assert.match(html, /href="\/app\/#demo\/dashboard"/);
     assert.match(html, /href="\/app\/#demo\/review\/tax"/);
-    assert.match(html, /href="\/app\/#demo\/outlook"/);
+    assert.match(html, /class="landing-action goal-card-cta" href="\/retirement-calculator.html">Live retirement simulator/);
+    assert.match(html, /class="landing-action goal-card-cta" href="\/college-calculator.html">Live college planner/);
+    assert.ok(!html.includes('Explore goals with demo data'));
+    assert.match(html,/class="calculator-dropdown"/);
     assert.match(html, /\$265,000/);
     assert.match(html, /\$360<span>\/ year<\/span>/);
     assert.match(html, /\$1\.95M/);
@@ -179,6 +193,18 @@ try {
     for(const file of ['retirement-simulator.css','retirement-simulator.js','retirement-simulator-worker.js','retirement-handoff.js'])assert.ok(fs.existsSync(path.join(tmp,'assets',file)));
     assert.match(fs.readFileSync(path.join(tmp,'index.html'),'utf8'),/href="\/retirement-calculator.html"/);
   });
+  check('college calculator ships shared model, social preview and local assets',()=>{
+    const html=fs.readFileSync(path.join(tmp,'college-calculator.html'),'utf8');
+    assert.match(html,/https:\/\/realallocation.com\/college-calculator.html/);
+    assert.match(html,/twitter:card" content="summary_large_image/);
+    assert.match(html,/quartermaster-college-social.png/);
+    assert.match(html,/cs-form/);assert.ok(!html.includes('FUND_FEES'));
+    for(const file of ['college-simulator.js','college-simulator-model.js','college-simulator-worker.js','college-simulator.css'])assert.ok(fs.existsSync(path.join(tmp,'assets',file)));
+    const image=fs.readFileSync(path.join(tmp,'assets/quartermaster-college-social.png'));
+    assert.equal(image.readUInt32BE(16),1200);assert.equal(image.readUInt32BE(20),630);
+    assert.match(fs.readFileSync(path.join(tmp,'assets/college-simulator-model.js'),'utf8'),/function runCollegeProjection/);
+    assert.match(fs.readFileSync(path.join(tmp,'index.html'),'utf8'),/href="\/college-calculator.html"/);
+  });
   check('dedicated app entry stays simple with one graphic and three actions', () => {
     const app = fs.readFileSync(path.join(tmp, 'app', 'index.html'), 'utf8');
     assert.match(app, /class="view app-entry"/);
@@ -211,7 +237,7 @@ try {
   check('built pricing includes shared styles and launches the shared guide', () => {
     const html = fs.readFileSync(path.join(tmp, 'pricing.html'), 'utf8');
     assert.match(html, /<style>/);
-    assert.match(html, /href="assets\/marketing.css"/);
+    assert.match(html, /href="assets\/marketing.css\?v=[a-f0-9]{12}"/);
     assert.match(html, /href="\/#start"/);
   });
   check('pricing keeps four clarity cards in one desktop row', () => {
