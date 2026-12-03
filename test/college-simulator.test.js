@@ -1,0 +1,16 @@
+const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
+const {buildCollegeSimulator}=require('../scripts/college-engine');
+const ctx={module:{exports:{}}};vm.runInNewContext(buildCollegeSimulator(),ctx);const M=ctx.module.exports,base={...M.defaults};
+assert.equal(M.validate(base).valid,true);
+for(const patch of [{currentAge:''},{currentAge:2.5},{annualCost:Infinity},{savings:-1},{costGrowthPct:-1},{glide:'unknown'},{years:0},{continueContributions:'yes'},{currentAge:25,startAge:18,years:4}])assert.equal(M.validate({...base,...patch}).valid,false,JSON.stringify(patch));
+const source=fs.readFileSync('app.html','utf8'),a=source.indexOf('function runCollegeProjection(cfg)'),b=source.indexOf('/* Run Monte Carlo work',a),core={};vm.runInNewContext(source.slice(a,b),core);
+const deterministic={...base,currentAge:0,annualCost:58600,costGrowthPct:4.11};const cfg=M.config(deterministic,{currentYear:2024,deterministic:true});
+const run=M.run(deterministic,{currentYear:2024,deterministic:true});assert.ok(Math.abs(run.bills[0].nominal-120993.3921)<.01);
+const direct=core.runCollegeProjection(cfg);assert.equal(run.fullSuccess,direct.fullSuccess);assert.ok(Math.abs(run.bands.at(-1).p50-direct.bands.at(-1).p50*1.025**22)<.001);
+const equivalent=M.run({...deterministic,annualCost:run.bills[0].nominal,costBasis:'college'},{currentYear:2024,deterministic:true});assert.ok(Math.abs(equivalent.bands.at(-1).p50-run.bands.at(-1).p50)<.001);
+assert.ok(Math.abs(cfg.annualContrib*(1+cfg.contribGrowth)**10*1.025**10-base.annualContribution)<.001);
+const r1=M.run(base,{paths:100,currentYear:2026}),r2=M.run(base,{paths:100,currentYear:2026});assert.equal(JSON.stringify(r1),JSON.stringify(r2));
+assert.throws(()=>M.run(base,{paths:10001}));assert.throws(()=>M.run(base,{paths:NaN}));
+assert.ok(M.run({...base,savings:1000000,annualCost:0},{paths:10}).fullSuccess===1);
+const html=fs.readFileSync('college-calculator.html','utf8');assert.ok(html.includes('Copy calculator link'));assert.ok(!html.includes('FUND_FEES'));assert.ok(html.includes('name="description"'));
+console.log('Standalone college: validation, shared engine, cost basis equivalence, fixed deposits, repeatability and boundary cases passed');

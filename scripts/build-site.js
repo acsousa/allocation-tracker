@@ -6,10 +6,12 @@ const { createHash } = require('node:crypto');
 const { applyMarketingShell } = require('./marketing-shell');
 const { readApp } = require('./instrument-catalog');
 const { buildRetirementSimulator } = require('./retirement-engine');
+const { buildCollegeSimulator } = require('./college-engine');
 const publicPages = [
   ['index.html', ''],
   ['pricing.html', 'pricing'],
   ['retirement-calculator.html', 'retirement-calculator'],
+  ['college-calculator.html', 'college-calculator'],
   ['privacy.html', 'privacy'],
 ];
 const root = path.join(__dirname, '..');
@@ -45,7 +47,8 @@ function buildSite(output = path.join(root, 'dist'), token = process.env.CF_WEB_
     fs.writeFileSync(dest, text);
   };
   write('assets/retirement-simulator-model.js', buildRetirementSimulator());
-  for (const file of ['retirement-simulator.css','retirement-simulator.js','retirement-simulator-worker.js','retirement-handoff.js']) write('assets/'+file, fs.readFileSync(path.join(root,'assets',file),'utf8'));
+  write('assets/college-simulator-model.js', buildCollegeSimulator());
+  for (const file of ['marketing-navigation.js','college-simulator.css','college-simulator.js','college-simulator-worker.js','retirement-simulator.css','retirement-simulator.js','retirement-simulator-worker.js','retirement-handoff.js']) write('assets/'+file, fs.readFileSync(path.join(root,'assets',file),'utf8'));
   write('site-analytics.js', fs.readFileSync(path.join(root, 'site-analytics.js'), 'utf8'));
   write('assets/marketing.css', fs.readFileSync(path.join(root, 'assets', 'marketing.css'), 'utf8'));
   write('assets/marketing.js', fs.readFileSync(path.join(root, 'assets', 'marketing.js'), 'utf8'));
@@ -63,6 +66,9 @@ function buildSite(output = path.join(root, 'dist'), token = process.env.CF_WEB_
   const socialImage = fs.readFileSync(path.join(root, 'assets', 'quartermaster-social.png'));
   const socialImageVersion = createHash('sha256').update(socialImage).digest('hex').slice(0, 12);
   write('assets/quartermaster-social.png', socialImage);
+  const collegeSocial=fs.readFileSync(path.join(root,'assets','quartermaster-college-social.png'));
+  const collegeSocialVersion=createHash('sha256').update(collegeSocial).digest('hex').slice(0,12);
+  write('assets/quartermaster-college-social.png',collegeSocial);
   // Allow link-preview crawlers explicitly; these rules do not override Cloudflare WAF settings.
   write('robots.txt', 'User-agent: Twitterbot\nAllow: /\n\nUser-agent: *\nAllow: /\n');
   const marketingFonts = [
@@ -81,7 +87,8 @@ function buildSite(output = path.join(root, 'dist'), token = process.env.CF_WEB_
     const title = (html.match(/<title>([^<]+)<\/title>/) || [])[1] || 'Quartermaster';
     const description = (html.match(/<meta name="description" content="([^"]+)"/) || [])[1] || 'See your complete investment picture with Quartermaster.';
     const url = `https://realallocation.com/${current ? current + '.html' : ''}`;
-    const image = `https://realallocation.com/assets/quartermaster-social.png?v=${socialImageVersion}`;
+    const image = current==='college-calculator' ? `https://realallocation.com/assets/quartermaster-college-social.png?v=${collegeSocialVersion}` : `https://realallocation.com/assets/quartermaster-social.png?v=${socialImageVersion}`;
+    const imageAlt=current==='college-calculator'?'Quartermaster — will your savings cover college?':'Quartermaster — every account, one real allocation';
     const markup = `<link rel="canonical" href="${url}">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Quartermaster">
@@ -93,17 +100,21 @@ function buildSite(output = path.join(root, 'dist'), token = process.env.CF_WEB_
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Quartermaster — every account, one real allocation">
+<meta property="og:image:alt" content="${imageAlt}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="${title}">
 <meta name="twitter:description" content="${description}">
 <meta name="twitter:image" content="${image}">
-<meta name="twitter:image:alt" content="Quartermaster — every account, one real allocation">
+<meta name="twitter:image:alt" content="${imageAlt}">
 `;
     return html.replace('</head>', markup + '</head>');
   };
+  const versionStyles = html => html.replace(/href="(\/?assets\/[^"?]+\.css)"/g, (_, asset) => {
+    const version = createHash('sha256').update(fs.readFileSync(path.join(root, asset.replace(/^\//, '')))).digest('hex').slice(0, 12);
+    return `href="${asset}?v=${version}"`;
+  });
   for (const [name, current] of publicPages) {
-    const html = applyMarketingShell(fs.readFileSync(path.join(root, name), 'utf8'), current);
+    const html = versionStyles(applyMarketingShell(fs.readFileSync(path.join(root, name), 'utf8'), current));
     write(name, socialMetadata(hostedIcons(html), current).replace('</body>', analytics + '</body>'));
   }
   const app = readApp();
@@ -117,7 +128,7 @@ function buildSite(output = path.join(root, 'dist'), token = process.env.CF_WEB_
   const offlineApp = productImages.reduce((html, name) => html.replaceAll(`assets/${name}`, `data:image/png;base64,${fs.readFileSync(path.join(root, 'assets', name)).toString('base64')}`), app);
   write('downloads/quartermaster.html', offlineApp.replace(/<!-- Google tag \(gtag\.js\) -->[\s\S]*?<!-- End Google tag -->\n?/, '').replace('<head>', `<head>\n<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; worker-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'">`));
   const notFound = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Page not found — Quartermaster</title><link rel="icon" type="image/png" href="/assets/quartermaster-mark.png"><link rel="stylesheet" href="/assets/marketing.css"></head><body><a class="skip" href="#main">Skip to main content</a><div class="marketing-page"><!-- MARKETING_HEADER --><main id="main" class="landing-main"><section class="landing-section" style="min-height:58vh;display:grid;place-content:center;text-align:center;"><div><div class="eyebrow" style="--eyebrow:#45bfae">404</div><h1 style="margin:18px 0 12px;">That page isn’t here.</h1><p class="landing-section-copy" style="margin:0 auto 24px;">The address may have changed, or the link may be incomplete.</p><a class="landing-action primary" href="/">Return to Quartermaster</a></div></section></main><!-- MARKETING_FOOTER --></div></body></html>`;
-  write('404.html', applyMarketingShell(notFound));
+  write('404.html', versionStyles(applyMarketingShell(notFound)));
   write('_headers', `/*
   Referrer-Policy: strict-origin-when-cross-origin
   X-Content-Type-Options: nosniff
