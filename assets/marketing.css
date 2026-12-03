@@ -390,7 +390,7 @@ a:focus-visible,button:focus-visible { outline:3px solid var(--teal);outline-off
 
 .goal-card-group { display:flex;flex-direction:column;min-width:0;isolation:isolate; }
 .goal-card-group .goal-card { position:relative;z-index:1; }
-.goal-card-group .goal-card-cta { position:relative;z-index:0;width:100%;box-sizing:border-box;margin:-14px 0 0;padding:28px 20px 14px;border:0;border-radius:14px;min-height:72px;background:linear-gradient(120deg,#086c82,#156f64);color:#fff; }
+.goal-card-group .goal-card-cta { position:relative;z-index:0;width:100%;box-sizing:border-box;margin:-14px 0 0;padding:28px 20px 14px;border:0;border-radius:0 0 14px 14px;min-height:72px;background:linear-gradient(120deg,#086c82,#156f64);color:#fff; }
 .goal-card-group .goal-card-cta:hover { background:linear-gradient(120deg,#07566a,#10564d);color:#fff; }
 .goal-card-cta:focus-visible { outline:3px solid var(--plum);outline-offset:3px; }
 .calculator-dropdown { position:relative;flex:none; }
