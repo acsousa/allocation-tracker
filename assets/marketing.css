@@ -388,8 +388,9 @@ a:focus-visible,button:focus-visible { outline:3px solid var(--teal);outline-off
 .marketing-nav .marketing-calculator-link:hover { color:#064e54;background:#d3ebe4; }
 .marketing-calculator-link:focus-visible { outline:3px solid #086c72;outline-offset:3px; }
 
-.goal-card-group { display:flex;flex-direction:column;min-width:0; }
-.goal-card-group .goal-card-cta { width:100%;box-sizing:border-box;margin:0;border:0;border-radius:0;min-height:58px;background:linear-gradient(120deg,#086c82,#156f64);color:#fff; }
+.goal-card-group { display:flex;flex-direction:column;min-width:0;isolation:isolate; }
+.goal-card-group .goal-card { position:relative;z-index:1; }
+.goal-card-group .goal-card-cta { position:relative;z-index:0;width:100%;box-sizing:border-box;margin:-14px 0 0;padding:28px 20px 14px;border:0;border-radius:14px;min-height:72px;background:linear-gradient(120deg,#086c82,#156f64);color:#fff; }
 .goal-card-group .goal-card-cta:hover { background:linear-gradient(120deg,#07566a,#10564d);color:#fff; }
 .goal-card-cta:focus-visible { outline:3px solid var(--plum);outline-offset:3px; }
 .calculator-dropdown { position:relative;flex:none; }

@@ -42,9 +42,9 @@ function applyMarketingShell(html, current = '') {
     .replace(/<footer>[\s\S]*?<\/footer>/, marketingFooter(current))
     .replaceAll('href="index.html#start"', 'href="/#start"')
     .replaceAll('href="index.html#', 'href="/#');
-  if (!output.includes('href="assets/marketing.css"')) {
-    output = output.replace('</head>', '<link rel="stylesheet" href="assets/marketing.css">\n</head>');
-  }
+  // One shared stylesheet, last in the head, so page-local legacy chrome cannot override it.
+  output = output.replace(/<link\b[^>]*href="\/?assets\/marketing\.css(?:\?[^"]*)?"[^>]*>\s*/g, '');
+  output = output.replace('</head>', '<link rel="stylesheet" href="assets/marketing.css">\n</head>');
   if(!output.includes('src="/assets/marketing-navigation.js"'))output=output.replace('</head>','<script defer src="/assets/marketing-navigation.js"></script>\n</head>');
   return output;
 }

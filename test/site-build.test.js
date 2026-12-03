@@ -100,6 +100,17 @@ try {
       assert.match(header(html), /class="marketing-brand-mark" src="assets\/quartermaster-mark.png"/);
     }
   });
+  check('all public pages share the calculator menu and a single versioned stylesheet', () => {
+    for (const name of [...pages, 'retirement-calculator.html', 'college-calculator.html', '404.html']) {
+      const html = fs.readFileSync(path.join(tmp, name), 'utf8');
+      assert.equal((html.match(/href="\/?assets\/marketing\.css[^"]*"/g) || []).length, 1, name);
+      assert.match(html, /marketing\.css\?v=[a-f0-9]{12}/, name);
+      assert.match(html, /class="calculator-dropdown"/, name);
+      assert.match(html, />Retirement simulator<\/a>/, name);
+      assert.match(html, />College planner<\/a>/, name);
+      assert.match(html, /class="marketing-footer"/, name);
+    }
+  });
   check('public pages include a correctly sized social sharing card', () => {
     const card = fs.readFileSync(path.join(tmp, 'assets', 'quartermaster-social.png'));
     assert.equal(card.subarray(1, 4).toString(), 'PNG');
