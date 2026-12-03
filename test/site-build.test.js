@@ -132,7 +132,10 @@ try {
     assert.match(html, /data-focus-ring="1"/);
     assert.match(html, /href="\/app\/#demo\/dashboard"/);
     assert.match(html, /href="\/app\/#demo\/review\/tax"/);
-    assert.match(html, /href="\/app\/#demo\/outlook"/);
+    assert.match(html, /class="landing-action goal-card-cta" href="\/retirement-calculator.html">Live retirement simulator/);
+    assert.match(html, /class="landing-action goal-card-cta" href="\/college-calculator.html">Live college planner/);
+    assert.ok(!html.includes('Explore goals with demo data'));
+    assert.match(html,/class="calculator-dropdown"/);
     assert.match(html, /\$265,000/);
     assert.match(html, /\$360<span>\/ year<\/span>/);
     assert.match(html, /\$1\.95M/);

@@ -48,7 +48,7 @@ function buildSite(output = path.join(root, 'dist'), token = process.env.CF_WEB_
   };
   write('assets/retirement-simulator-model.js', buildRetirementSimulator());
   write('assets/college-simulator-model.js', buildCollegeSimulator());
-  for (const file of ['college-simulator.css','college-simulator.js','college-simulator-worker.js','retirement-simulator.css','retirement-simulator.js','retirement-simulator-worker.js','retirement-handoff.js']) write('assets/'+file, fs.readFileSync(path.join(root,'assets',file),'utf8'));
+  for (const file of ['marketing-navigation.js','college-simulator.css','college-simulator.js','college-simulator-worker.js','retirement-simulator.css','retirement-simulator.js','retirement-simulator-worker.js','retirement-handoff.js']) write('assets/'+file, fs.readFileSync(path.join(root,'assets',file),'utf8'));
   write('site-analytics.js', fs.readFileSync(path.join(root, 'site-analytics.js'), 'utf8'));
   write('assets/marketing.css', fs.readFileSync(path.join(root, 'assets', 'marketing.css'), 'utf8'));
   write('assets/marketing.js', fs.readFileSync(path.join(root, 'assets', 'marketing.js'), 'utf8'));

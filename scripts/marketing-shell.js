@@ -6,8 +6,6 @@ const navigation = [
   ['goals', '/#lp-goals', 'Goals'],
   ['decisions', '/#lp-decisions', 'Decisions'],
   ['privacy-section', '/#lp-privacy', 'Privacy'],
-  ['retirement-calculator', '/retirement-calculator.html', 'Retirement calculator'],
-  ['college-calculator', '/college-calculator.html', 'College calculator'],
 ];
 
 function marketingHeader(current = '') {
@@ -18,6 +16,7 @@ function marketingHeader(current = '') {
     <a class="marketing-brand" href="/" aria-label="Quartermaster home">${logo}</a>
     <nav class="marketing-nav" aria-label="Main navigation">
       ${links}
+      <details class="calculator-dropdown"><summary>Live Calculators <span aria-hidden="true">▾</span></summary><div class="calculator-dropdown-panel"><a href="/retirement-calculator.html"${current==='retirement-calculator'?' aria-current="page"':''}>Retirement simulator</a><a href="/college-calculator.html"${current==='college-calculator'?' aria-current="page"':''}>College planner</a></div></details>
       <a class="marketing-open" data-analytics-event="${current==='college-calculator'?'college_portfolio_click':current==='retirement-calculator'?'retirement_portfolio_click':'start_here_click'}" href="${['retirement-calculator','college-calculator'].includes(current)?'/app/#setup':'/#start'}">${['retirement-calculator','college-calculator'].includes(current)?'Build portfolio':'Start here'} <span aria-hidden="true">→</span></a>
     </nav>
   </header>`;
@@ -46,6 +45,7 @@ function applyMarketingShell(html, current = '') {
   if (!output.includes('href="assets/marketing.css"')) {
     output = output.replace('</head>', '<link rel="stylesheet" href="assets/marketing.css">\n</head>');
   }
+  if(!output.includes('src="/assets/marketing-navigation.js"'))output=output.replace('</head>','<script defer src="/assets/marketing-navigation.js"></script>\n</head>');
   return output;
 }
 
