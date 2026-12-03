@@ -88,7 +88,7 @@ try {
     assert.match(fs.readFileSync(path.join(tmp, 'pricing.html'), 'utf8'), /href="\/#start"/);
   });
   check('public pages share one header and footer source', () => {
-    const built = pages.map(name => fs.readFileSync(path.join(tmp, name), 'utf8'));
+    const built = [...pages, 'retirement-calculator.html', 'college-calculator.html', '404.html'].map(name => fs.readFileSync(path.join(tmp, name), 'utf8'));
     const header = html => html.match(/<header class="marketing-header">[\s\S]*?<\/header>/)[0].replace(/ aria-current="page"/g, '');
     const footer = html => html.match(/<footer class="marketing-footer">[\s\S]*?<\/footer>/)[0].replace(/ aria-current="page"/g, '');
     assert.equal(new Set(built.map(header)).size, 1);

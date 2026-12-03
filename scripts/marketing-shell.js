@@ -17,7 +17,7 @@ function marketingHeader(current = '') {
     <nav class="marketing-nav" aria-label="Main navigation">
       ${links}
       <details class="calculator-dropdown"><summary>Live Calculators <span aria-hidden="true">▾</span></summary><div class="calculator-dropdown-panel"><a href="/retirement-calculator.html"${current==='retirement-calculator'?' aria-current="page"':''}>Retirement simulator</a><a href="/college-calculator.html"${current==='college-calculator'?' aria-current="page"':''}>College planner</a></div></details>
-      <a class="marketing-open" data-analytics-event="${current==='college-calculator'?'college_portfolio_click':current==='retirement-calculator'?'retirement_portfolio_click':'start_here_click'}" href="${['retirement-calculator','college-calculator'].includes(current)?'/app/#setup':'/#start'}">${['retirement-calculator','college-calculator'].includes(current)?'Build portfolio':'Start here'} <span aria-hidden="true">→</span></a>
+      <a class="marketing-open" data-analytics-event="start_here_click" href="/#start">Start here <span aria-hidden="true">→</span></a>
     </nav>
   </header>`;
 }
