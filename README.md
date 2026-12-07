@@ -327,6 +327,18 @@ regressions in `test/holding-editor.test.js`.
 
 Queued for a future release (not implemented):
 
+- **In-app 529 planner parity:** bring the standalone college calculator improvements
+  from [PR #14](https://github.com/acsousa/allocation-tracker/pull/14) into the
+  application’s multi-child 529 planner. Include published-cost presets with source
+  attribution, compact 2/4/6-year coverage choices, editable contributions targeting
+  85% funding confidence, monthly/yearly entry with equivalent amounts, working
+  cost-basis conversion, investment-mix refresh, compact settings and result cards,
+  round chart-axis labels, and a cumulative-contributions line ending at the final
+  deposit. Reuse shared calculations and preserve existing saved plans, per-child
+  inputs, historical check-ins, and shared settings. Keep annual deposit timing
+  explicit and avoid silently changing existing assumptions. This is a follow-up
+  task; PR #14 does not implement these controls in the application.
+
 - **Fund data:** expand validated bundled expense data and refine the prototype
   editor based on usability feedback.
 - **Expense ratios:** reconcile the remaining excluded records and maintain
