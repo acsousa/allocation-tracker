@@ -1836,7 +1836,7 @@ function runCollegeProjection(cfg) {
       bal -= currentDraw;
       if (currentDraw >= costAt(cfg.currentAge) - 1) funded++;
     }
-    totalsByYear[0].push(Math.max(0, bal));
+    if(!cfg.confidenceOnly)totalsByYear[0].push(Math.max(0, bal));
     if (detTable) detTable.push({ age: cfg.currentAge, phase: currentDraw ? 'college' : 'start', r: 0, contrib: 0, draw: currentDraw, bal });
     for (let k = 1; k < nYears; k++) {
       const age = cfg.currentAge + k, ms = cfg.msByAge(age);
@@ -1847,12 +1847,13 @@ function runCollegeProjection(cfg) {
       if(age===cfg.startAge)beforeFirstBill.push(bal);
       if (age >= cfg.startAge && age < endAge) { draw = Math.min(costAt(age), Math.max(0, bal)); bal -= draw; if (draw >= costAt(age) - 1) funded++; }
       if (bal < 0) bal = 0;
-      totalsByYear[k].push(Math.max(0, bal));
+      if(!cfg.confidenceOnly)totalsByYear[k].push(Math.max(0, bal));
       if (detTable) detTable.push({ age, phase: age < cfg.startAge ? 'save' : 'college', r, contrib, draw, bal });
     }
     fundedYearsSum += funded;
     if (funded >= remainingYears) fullSuccess++;
   }
+  if(cfg.confidenceOnly)return {fullSuccess:nPaths?fullSuccess/nPaths:0};
   const pct = (arr, q) => { const a = arr.slice().sort((x, y) => x - y); if (!a.length) return 0; const i = (a.length - 1) * q, lo = Math.floor(i), hi = Math.ceil(i); return lo === hi ? a[lo] : a[lo] + (a[hi] - a[lo]) * (i - lo); };
   const bands = totalsByYear.map((arr, k) => ({ age: cfg.currentAge + k, p10: pct(arr, .1), p25: pct(arr, .25), p50: pct(arr, .5), p75: pct(arr, .75), p90: pct(arr, .9) }));
   return { bands, beforeFirstBillMedian:beforeFirstBill.length?pct(beforeFirstBill,.5):null, fullSuccess: nPaths ? fullSuccess / nPaths : 0, avgYearsFunded: nPaths ? fundedYearsSum / nPaths : 0, remainingYears, detTable, endAge };

@@ -49,6 +49,12 @@ function buildSite(output = path.join(root, 'dist'), token = process.env.CF_WEB_
   write('assets/retirement-simulator-model.js', buildRetirementSimulator());
   write('assets/college-simulator-model.js', buildCollegeSimulator());
   for (const file of ['marketing-navigation.js','college-simulator.css','college-simulator.js','college-simulator-worker.js','retirement-simulator.css','retirement-simulator.js','retirement-simulator-worker.js','retirement-handoff.js']) write('assets/'+file, fs.readFileSync(path.join(root,'assets',file),'utf8'));
+  // Version the calculator dependency chain, including worker imports.
+  const assetVersion = name => createHash('sha256').update(fs.readFileSync(path.join(output, name))).digest('hex').slice(0, 12);
+  const collegeModelVersion = assetVersion('assets/college-simulator-model.js');
+  write('assets/college-simulator-worker.js', fs.readFileSync(path.join(output, 'assets/college-simulator-worker.js'), 'utf8').replace('/assets/college-simulator-model.js', `/assets/college-simulator-model.js?v=${collegeModelVersion}`));
+  const collegeWorkerVersion = assetVersion('assets/college-simulator-worker.js');
+  write('assets/college-simulator.js', fs.readFileSync(path.join(output, 'assets/college-simulator.js'), 'utf8').replace('/assets/college-simulator-worker.js', `/assets/college-simulator-worker.js?v=${collegeWorkerVersion}`));
   write('site-analytics.js', fs.readFileSync(path.join(root, 'site-analytics.js'), 'utf8'));
   write('assets/marketing.css', fs.readFileSync(path.join(root, 'assets', 'marketing.css'), 'utf8'));
   write('assets/marketing.js', fs.readFileSync(path.join(root, 'assets', 'marketing.js'), 'utf8'));
@@ -114,7 +120,7 @@ function buildSite(output = path.join(root, 'dist'), token = process.env.CF_WEB_
     return `href="${asset}?v=${version}"`;
   });
   for (const [name, current] of publicPages) {
-    const html = versionStyles(applyMarketingShell(fs.readFileSync(path.join(root, name), 'utf8'), current));
+    const html = versionStyles(applyMarketingShell(fs.readFileSync(path.join(root, name), 'utf8'), current)).replace(/src="(\/assets\/college-simulator(?:-model)?\.js)"/g, (_, asset) => `src="${asset}?v=${assetVersion(asset.slice(1))}"`);
     write(name, socialMetadata(hostedIcons(html), current).replace('</body>', analytics + '</body>'));
   }
   const app = readApp();
